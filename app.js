@@ -509,14 +509,12 @@ function renderHtmlInTab(tabId, html, baseUrl) {
     const iframe = document.getElementById(`web-view-${tabId}`);
     if (!iframe) return;
 
-    // Load HTML via iframe.src through proxy for origin isolation.
-    // The proxy URL includes the target URL; iframe gets an opaque origin
-    // (no allow-same-origin) so JS inside cannot access parent's DOM, localStorage, or cookies.
-    const encodedUrl = encodeURIComponent(baseUrl);
-    let src = `${CONFIG.proxyUrl}?url=${encodedUrl}`;
-    if (sessionId) src += `&session_id=${encodeURIComponent(sessionId)}`;
-
-    iframe.src = src;
+    // Load HTML via srcdoc through proxy preprocessing.
+    // The proxy rewrites URLs, strips CSP, forwards cookies — then we embed as srcdoc.
+    // Sandbox without allow-same-origin → iframe gets opaque origin:
+    // JS inside cannot access parent's DOM, localStorage, or cookies.
+    // srcdoc bypasses X-Frame-Options entirely.
+    iframe.srcdoc = html;
   } catch (err) {
     showTabError(tabId, 'خطا در نمایش', err.message);
   }

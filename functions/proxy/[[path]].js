@@ -341,11 +341,9 @@ function secureResponseHeaders(headers, allowEmbedding = false) {
   newHeaders.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   newHeaders.set('Access-Control-Allow-Headers', 'Content-Type, X-Session-ID, Cookie');
   newHeaders.set('Access-Control-Expose-Headers', 'Set-Cookie, X-Session-ID');
-  if (allowEmbedding) {
-    newHeaders.set('X-Frame-Options', 'SAMEORIGIN');
-  } else {
-    newHeaders.set('X-Frame-Options', 'DENY');
-  }
+  // X-Frame-Options intentionally omitted: iframe navigation via src requires it.
+  // Origin isolation is provided by sandbox attribute (no allow-same-origin),
+  // which gives the iframe an opaque origin regardless of X-Frame-Options.
   return newHeaders;
 }
 
