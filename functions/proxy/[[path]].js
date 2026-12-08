@@ -341,17 +341,7 @@ export const onRequestGet = async (context) => {
 
   cleanupSessions();
 
-  if (request.method === 'OPTIONS') {
-    return new Response(null, {
-      status: 204,
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, X-Session-ID, Cookie',
-        'Access-Control-Max-Age': '86400',
-      },
-    });
-  }
+
 
   if (url.pathname === '/health' ||
       (url.pathname.startsWith('/proxy/health') && url.pathname.split('/').length <= 3)) {
@@ -449,22 +439,24 @@ export const onRequestGet = async (context) => {
   });
 };
 
+export const onRequestOptions = async (context) => {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Session-ID, Cookie',
+      'Access-Control-Max-Age': '86400',
+    },
+  });
+};
+
 export const onRequestPost = async (context) => {
   const { request } = context;
   const url = new URL(request.url);
   const clientIp = getClientIp(request);
 
-  if (request.method === 'OPTIONS') {
-    return new Response(null, {
-      status: 204,
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, X-Session-ID, Cookie',
-        'Access-Control-Max-Age': '86400',
-      },
-    });
-  }
+
 
   cleanupSessions();
 
