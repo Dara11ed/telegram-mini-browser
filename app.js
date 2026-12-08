@@ -486,8 +486,8 @@ async function fetchViaProxy(url, tabId, signal) {
     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Cache-Control': 'no-cache',
   };
-  // Session ID is managed by proxy via X-Session-ID response header.
-  // Frontend does not send a client-generated session ID. 
+  // Send captured session ID back to proxy for session isolation
+  if (sessionId) headers['X-Session-ID'] = sessionId; 
 
   const response = await fetch(fullProxyUrl, { method: 'GET', headers, signal, redirect: 'follow' });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);

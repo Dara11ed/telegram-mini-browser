@@ -12,7 +12,7 @@
  * - Response size limit (10MB), fetch timeout (30s)
  * - Rate limiting per client IP (30/min)
  * - Session isolation per X-Session-ID
- * - Ad/tracker domain blocking (EasyList-style domain list)
+ * - Ad/tracker domain blocking (domain blocklist, ~40 known ad/tracker domains)
  */
 
 const PRIVATE_PREFIXES = [
@@ -453,6 +453,18 @@ export const onRequestPost = async (context) => {
   const { request } = context;
   const url = new URL(request.url);
   const clientIp = getClientIp(request);
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Session-ID, Cookie',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
 
   cleanupSessions();
 
