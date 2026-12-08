@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Telegram Mini Browser - مرورگر télگرام</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Toolbar -->
+        <div class="toolbar">
+            <div class="title">Telegram Mini Browser</div>
+            <div class="url-wrapper">
+                <input type="text" id="url-input" class="url-input" placeholder="آدرس وب‌سایت را وارد کنید..." aria-label="آدرس وب‌سایت">
+                <button class="go-btn" id="go-btn" aria-label="بارگذاری">بارگذاری</button>
+            </div>
+        </div>
+
+        <!-- Status Bar -->
+        <div class="status-bar" id="status-bar">در حال بارگذاری...</div>
+
+        <!-- Web View Area -->
+        <div class="page-area">
+            <div class="web-view-container">
+                <iframe id="web-view" name="web-view" src="about:blank" style="display:none; width:100%; height:100%; border:none;"></iframe>
+                <div id="loading-overlay" class="loading-overlay">
+                    <div class="spinner"></div>
+                </div>
+                <div id="error-state" class="error-state">
+                    <h2>خطا در بارگذاری</h2>
+                    <p id="error-message">Unable to load page</p>
+                    <button class="error-retry" id="retry-btn">تلاش مجدد</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Controls Bar -->
+        <div class="controls-bar" id="controls-bar">
+            <button class="control-btn" id="back-btn" disabled>از atrás</button>
+            <button class="control-btn" id="forward-btn" disabled>بعد</button>
+            <button class="control-btn" id="reload-btn">بارگذاری مجدد</button>
+            <button class="control-btn" id="home-btn">صفحه اول</button>
+        </div>
+
+        <!-- Bookmark Button -->
+        <button class="bookmark-btn" id="bookmark-btn" aria-label="Bookmark this page">★</button>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

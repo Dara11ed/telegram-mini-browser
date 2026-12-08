@@ -1,0 +1,10 @@
+name = "telegram-mini-browser-proxy"
+main = "worker/index.js"
+compatibility_date = "2026-12-08"
+
+[observability]
+enabled = true
+
+[[pages]]
+name = "telegram-mini-browser"
+production = true
