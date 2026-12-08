@@ -93,6 +93,10 @@ function validateUrl(urlString) {
     if (url.protocol !== 'https:') {
       return { valid: false, error: 'Only HTTPS URLs are allowed' };
     }
+    // Block URLs with credentials (user:pass@host)
+    if (url.username || url.password) {
+      return { valid: false, error: 'URL credentials are not allowed' };
+    }
     const hostname = url.hostname.toLowerCase();
     if (BLOCKED_DOMAINS.has(hostname)) {
       return { valid: false, error: 'Domain blocked by ad/tracker filter' };
