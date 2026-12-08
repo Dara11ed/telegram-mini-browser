@@ -1,12 +1,10 @@
 /**
- * Telegram Mini Browser - Frontend Application
- * 
- * Runs in Telegram WebView (full JavaScript support)
- * Loads remote pages via Cloudflare Worker proxy
+ * Telegram Mini Browser - Frontend Application (Redesigned v2)
+ * Modern UI/UX with RTL support, dark/light themes, bookmarks, history
  * Shared core for Web + Telegram Mini App
  */
 
-// Configuration - will be set from environment
+// Configuration
 const CONFIG = {
   proxyUrl: 'https://telegram-mini-browser.pages.dev/proxy',
   sessionId: null,
@@ -15,45 +13,76 @@ const CONFIG = {
 // State
 let currentUrl = '';
 let history = [];
+let forwardStack = [];
 let bookmarks = [];
-let sessionId = null;
+let tabs = [{ id: 1, url: null, title: 'صفحه اصلی' }];
+let activeTabId = 1;
 let theme = 'light';
+let sessionId = null;
 
 // DOM Elements
 const urlInput = document.getElementById('url-input');
 const goBtn = document.getElementById('go-btn');
-const statusBar = document.getElementById('status-bar');
+const securityIndicator = document.getElementById('security-indicator');
+const securityText = document.getElementById('security-text');
 const webView = document.getElementById('web-view');
+const startScreen = document.getElementById('start-screen');
 const loadingOverlay = document.getElementById('loading-overlay');
-const errorState = document.getElementById('error-state');
-const errorMessage = document.getElementById('error-message');
+const errorPanel = document.getElementById('error-panel');
+const errorTitle = document.getElementById('error-title');
+const errorDesc = document.getElementById('error-desc');
 const retryBtn = document.getElementById('retry-btn');
+
 const backBtn = document.getElementById('back-btn');
 const forwardBtn = document.getElementById('forward-btn');
 const reloadBtn = document.getElementById('reload-btn');
-const homeBtn = document.getElementById('home-btn');
 const bookmarkBtn = document.getElementById('bookmark-btn');
+const tabsBtn = document.getElementById('tabs-btn');
+const themeBtn = document.getElementById('theme-btn');
+const menuBtn = document.getElementById('menu-btn');
+
+// Panels
+const sidePanelOverlay = document.getElementById('side-panel-overlay');
+const sidePanel = document.getElementById('side-panel');
+const closePanel = document.getElementById('close-panel');
+const bookmarkOverlay = document.getElementById('bookmark-overlay');
+const bookmarkPanel = document.getElementById('bookmark-panel');
+const closeBookmarkPanel = document.getElementById('close-bookmark-panel');
+const historyOverlay = document.getElementById('history-overlay');
+const historyPanel = document.getElementById('history-panel');
+const closeHistoryPanel = document.getElementById('close-history-panel');
+
+// Panel items
+const panelNewTab = document.getElementById('panel-new-tab');
+const panelHistory = document.getElementById('panel-history');
+const panelBookmarks = document.getElementById('panel-bookmarks');
+const panelTheme = document.getElementById('panel-theme');
+const panelAbout = document.getElementById('panel-about');
+const themeLabel = document.getElementById('theme-label');
+
+// Lists
+const bookmarkList = document.getElementById('bookmark-list');
+const historyList = document.getElementById('history-list');
+const bookmarkEmpty = document.getElementById('bookmark-empty');
+const historyEmpty = document.getElementById('history-empty');
+const quickLinks = document.getElementById('quick-links');
 
 // Telegram WebApp
 const tg = window.Telegram;
 const webApp = tg && tg.WebApp;
 
 // ==================== Initialization ====================
-
 function init() {
-  // Initialize Telegram WebApp
   if (webApp) {
     webApp.ready();
     webApp.expand();
     webApp.setHeaderColor('#24c35f');
-    webApp.setBackgroundColor('#f8f9fa');
+    webApp.setBackgroundColor('#f5f7fa');
     webApp.setStatusBarColor('#ffffff');
     webApp.setConnectMenuEnabled(false);
-    
-    // Get init data for session
+
     const initData = webApp.initData;
     if (initData) {
-      // Parse initData to get user info
       const params = new URLSearchParams(initData);
       const user = params.get('user');
       if (user) {
@@ -63,44 +92,34 @@ function init() {
         } catch {}
       }
     }
-    
-    console.log('Telegram WebApp initialized, session:', sessionId);
   }
-  
-  // Load persisted state
+
   loadState();
-  
-  // Apply theme
   applyTheme(theme);
-  
-  // Check if running in Telegram
-  updateTelegramUI();
-  
-  // Setup event listeners
+  renderQuickLinks();
+  renderBookmarks();
+  renderHistory();
+  updateNavigation();
+  updateBookmarkBtn();
   setupEventListeners();
-  
-  // Update UI
-  updateNavigationButtons();
-  updateBookmarkButton();
+
+  // Set default URL placeholder hint
+  urlInput.focus();
 }
 
 function loadState() {
   try {
-    const savedHistory = localStorage.getItem('browser-history');
-    if (savedHistory) history = JSON.parse(savedHistory);
-    
-    const savedBookmarks = localStorage.getItem('browser-bookmarks');
-    if (savedBookmarks) bookmarks = JSON.parse(savedBookmarks);
-    
-    const savedTheme = localStorage.getItem('browser-theme');
-    if (savedTheme) theme = savedTheme;
-    
-    const savedSession = localStorage.getItem('browser-session');
-    if (savedSession) sessionId = savedSession;
-    
-    // Trim history
-    if (history.length > 50) history = history.slice(-50);
-    if (bookmarks.length > 100) bookmarks = bookmarks.slice(-100);
+    const saved = localStorage.getItem('tb-state');
+    if (saved) {
+      const state = JSON.parse(saved);
+      history = state.history || [];
+      forwardStack = state.forwardStack || [];
+      bookmarks = state.bookmarks || [];
+      theme = state.theme || 'light';
+      sessionId = state.sessionId || sessionId;
+    }
+    if (history.length > 100) history = history.slice(-100);
+    if (bookmarks.length > 200) bookmarks = bookmarks.slice(-200);
   } catch (e) {
     console.error('Failed to load state:', e);
   }
@@ -108,10 +127,13 @@ function loadState() {
 
 function saveState() {
   try {
-    localStorage.setItem('browser-history', JSON.stringify(history));
-    localStorage.setItem('browser-bookmarks', JSON.stringify(bookmarks));
-    localStorage.setItem('browser-theme', theme);
-    if (sessionId) localStorage.setItem('browser-session', sessionId);
+    localStorage.setItem('tb-state', JSON.stringify({
+      history,
+      forwardStack,
+      bookmarks,
+      theme,
+      sessionId,
+    }));
   } catch (e) {
     console.error('Failed to save state:', e);
   }
@@ -120,23 +142,37 @@ function saveState() {
 function applyTheme(t) {
   theme = t;
   document.documentElement.setAttribute('data-theme', t);
+  themeLabel.textContent = t === 'dark' ? 'پوسته روشن' : 'پوسته تار';
   if (webApp) {
     if (t === 'dark') {
-      webApp.setBackgroundColor('#121212');
+      webApp.setBackgroundColor('#0f172a');
       webApp.setHeaderColor('#28c840');
     } else {
-      webApp.setBackgroundColor('#f8f9fa');
+      webApp.setBackgroundColor('#f5f7fa');
       webApp.setHeaderColor('#24c35f');
     }
   }
+  saveState();
 }
 
-// ==================== URL Validation ====================
+function toggleTheme() {
+  applyTheme(theme === 'light' ? 'dark' : 'light');
+}
+
+// ==================== URL Helpers ====================
+function normalizeUrl(input) {
+  let u = input.trim();
+  if (!u) return null;
+  if (!u.startsWith('http://') && !u.startsWith('https://')) {
+    u = 'https://' + u;
+  }
+  return u;
+}
 
 function isValidUrl(urlString) {
   try {
     const url = new URL(urlString);
-    return url.protocol === 'https:'; // HTTPS only
+    return url.protocol === 'https:';
   } catch {
     return false;
   }
@@ -145,18 +181,14 @@ function isValidUrl(urlString) {
 function isPrivateIp(hostname) {
   if (!hostname) return true;
   const lower = hostname.toLowerCase();
-  
   const blocked = ['localhost', '127.0.0.1', '0.0.0.0', '::1', 'fe80::1'];
   if (blocked.includes(lower)) return true;
-  
   const prefixes = ['10.', '172.16.', '172.17.', '172.18.', '172.19.', '172.20.',
     '172.21.', '172.22.', '172.23.', '172.24.', '172.25.', '172.26.',
     '172.27.', '172.28.', '172.29.', '172.30.', '172.31.', '127.'];
   for (const prefix of prefixes) {
     if (lower.startsWith(prefix)) return true;
   }
-  
-  // Check 192.168.x.x
   try {
     const parts = lower.split('.');
     if (parts.length === 4) {
@@ -170,338 +202,407 @@ function isPrivateIp(hostname) {
       if (first === 169 && second === 254) return true;
     }
   } catch {}
-  
-  // Block direct IP access (must use domain names)
   const ipv4Regex = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
   if (ipv4Regex.test(lower)) return true;
-  
   return false;
 }
 
-// ==================== Proxy Fetch ====================
+function getDomain(urlString) {
+  try { return new URL(urlString).hostname; } catch { return ''; }
+}
 
+function getFavicon(domain) {
+  return `https://www.google.com/s2/favicons?domain=${domain}&sz=32`;
+}
+
+// ==================== Proxy Fetch ====================
 async function fetchViaProxy(url) {
-  const proxyUrl = CONFIG.proxyUrl || getProxyUrl();
   const encodedUrl = encodeURIComponent(url);
-  const fullProxyUrl = `${proxyUrl}?url=${encodedUrl}`;
-  
+  const fullProxyUrl = `${CONFIG.proxyUrl}?url=${encodedUrl}`;
+  const headers = {
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Cache-Control': 'no-cache',
+  };
+  if (sessionId) headers['X-Session-ID'] = sessionId;
+
   showLoading(true);
-  
   try {
-    const headers = {
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'Cache-Control': 'no-cache',
-    };
-    
-    if (sessionId) {
-      headers['X-Session-ID'] = sessionId;
-    }
-    
-    const response = await fetch(fullProxyUrl, {
-      method: 'GET',
-      headers,
-      redirect: 'follow',
-    });
-    
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-    
+    const response = await fetch(fullProxyUrl, { method: 'GET', headers, redirect: 'follow' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const contentType = response.headers.get('content-type') || '';
-    
     if (contentType.includes('text/html')) {
       const html = await response.text();
       return { success: true, html, contentType };
-    } else {
-      throw new Error(`Unsupported content type: ${contentType}`);
     }
+    throw new Error('نوع محتوای پشتیبانی نمی‌شود');
   } catch (err) {
-    console.error('Proxy fetch error:', err);
     return { success: false, error: err.message };
   } finally {
     showLoading(false);
   }
 }
 
-function getProxyUrl() {
-  // In production, this would be the Cloudflare Worker URL
-  // For now, return empty - must be configured
-  return window.location.origin + '/proxy';
-}
-
-// ==================== Page Loading ====================
-
+// ==================== Navigation ====================
 async function loadUrl(urlString) {
-  if (!urlString) return;
-  
-  // Normalize URL
-  let normalizedUrl = urlString.trim();
-  if (!normalizedUrl.startsWith('http://') && !normalizedUrl.startsWith('https://')) {
-    normalizedUrl = 'https://' + normalizedUrl;
-  }
-  
-  // Validate
-  if (!isValidUrl(normalizedUrl)) {
-    showError('آدرس con معتبر نیست (فقط https:// مجاز است)');
+  const normalized = normalizeUrl(urlString);
+  if (!normalized) return;
+  if (!isValidUrl(normalized)) {
+    showError('آدرس نامعتبر است', 'فقط آدرس‌های با https:// مجاز هستند.');
     return;
   }
-  
-  // Block private IPs
-  try {
-    const hostname = new URL(normalizedUrl).hostname;
-    if (isPrivateIp(hostname)) {
-      showError('دسترسی به آدرس‌های داخلی محدود شده است');
-      return;
-    }
-  } catch {
-    showError('آدرس نامعتبر است');
+  const hostname = getDomain(normalized);
+  if (isPrivateIp(hostname)) {
+    showError('دسترسی محدود است', 'آدرس‌های داخلی و آیپی‌های شخصی مسدود شده‌اند.');
     return;
   }
-  
-  // Update state
-  currentUrl = normalizedUrl;
-  urlInput.value = normalizedUrl;
-  
-  // Add to history
-  if (!history.includes(normalizedUrl)) {
-    history.unshift(normalizedUrl);
-    if (history.length > 50) history.pop();
-    saveState();
+
+  // Add current to forward stack when navigating to new URL
+  if (currentUrl && currentUrl !== normalized) {
+    forwardStack = [];
   }
-  
-  updateNavigationButtons();
-  
-  // Fetch via proxy
-  const result = await fetchViaProxy(normalizedUrl);
-  
+
+  currentUrl = normalized;
+  urlInput.value = normalized;
+  updateSecurityIndicator(hostname);
+
+  // History
+  if (!history.includes(normalized)) {
+    history.unshift(normalized);
+    if (history.length > 100) history.pop();
+  }
+  renderHistory();
+  saveState();
+
+  updateNavigation();
+
+  const result = await fetchViaProxy(normalized);
   if (result.success) {
-    renderHtml(result.html, normalizedUrl);
+    renderHtml(result.html, normalized);
   } else {
-    showError(result.error || 'خطا در بارگذاری صفحه');
+    showError('خطا در بارگذاری', result.error || 'صفحه بارگذاری نشد.');
   }
 }
 
 function renderHtml(html, baseUrl) {
   try {
-    // Fix relative URLs
-    const fixedHtml = fixRelativeUrls(html, baseUrl);
-    
-    // Add security meta tags
-    const securedHtml = addSecurityMeta(fixedHtml);
-    
-    // Load into iframe using srcdoc
-    webView.srcdoc = securedHtml;
+    const fixed = fixRelativeUrls(html, baseUrl);
+    const secured = addSecurityMeta(fixed);
+    webView.srcdoc = secured;
     webView.style.display = 'block';
-    
-    // Extract and set title
-    const titleMatch = securedHtml.match(/<title>([\s\S]*?)<\/title>/i);
+
+    startScreen.style.display = 'none';
+    errorPanel.classList.remove('visible');
+
+    const titleMatch = secured.match(/<title>([\s\S]*?)<\/title>/i);
     const title = titleMatch ? titleMatch[1].replace(/<[^>]+>/g, '').trim() : 'صفحه وب';
     document.title = title;
     if (webApp) webApp.setMainButtonText(title);
-    
-    // Show bookmark button
-    updateBookmarkButton();
-    
-    // Hide error
-    errorState.classList.remove('visible');
-    
-    // Save session
+
+    updateBookmarkBtn();
     saveState();
-    
   } catch (err) {
-    console.error('Render error:', err);
-    showError('خطا در نمایش صفحه: ' + err.message);
+    showError('خطا در نمایش', err.message);
   }
 }
 
 function fixRelativeUrls(html, baseUrl) {
   try {
     const parsedBase = new URL(baseUrl);
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = html;
-    
-    // Fix image sources
-    tempDiv.querySelectorAll('img[src]').forEach(img => {
+    const temp = document.createElement('div');
+    temp.innerHTML = html;
+    temp.querySelectorAll('img[src], script[src], link[href], a[href]').forEach(el => {
+      const attr = el.tagName === 'A' ? 'href' : el.tagName === 'LINK' ? 'href' : 'src';
+      const val = el.getAttribute(attr);
+      if (!val) return;
       try {
-        if (!img.src.startsWith('http') && !img.src.startsWith('data:')) {
-          img.src = new URL(img.src, parsedBase).href;
+        if (!val.startsWith('http') && !val.startsWith('data:')) {
+          el.setAttribute(attr, new URL(val, parsedBase).href);
         }
       } catch {}
     });
-    
-    // Fix script sources
-    tempDiv.querySelectorAll('script[src]').forEach(script => {
-      try {
-        if (!script.src.startsWith('http') && !script.src.startsWith('data:')) {
-          script.src = new URL(script.src, parsedBase).href;
-        }
-      } catch {}
-    });
-    
-    // Fix link href (stylesheets)
-    tempDiv.querySelectorAll('link[rel="stylesheet"][href]').forEach(link => {
-      try {
-        if (!link.href.startsWith('http') && !link.href.startsWith('data:')) {
-          link.href = new URL(link.href, parsedBase).href;
-        }
-      } catch {}
-    });
-    
-    // Fix anchor href for same-origin links
-    tempDiv.querySelectorAll('a[href]').forEach(a => {
-      try {
-        const href = a.href;
-        if (!href.startsWith('http') && !href.startsWith('data:')) {
-          a.href = new URL(href, parsedBase).href;
-        }
-      } catch {}
-    });
-    
-    return tempDiv.innerHTML;
+    return temp.innerHTML;
   } catch {
     return html;
   }
 }
 
 function addSecurityMeta(html) {
-  const securityMeta = `
+  const meta = `
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self' https: 'unsafe-inline' 'unsafe-eval'; object-src 'none'; base-uri 'self'; frame-ancestors 'self';">
     <meta name="referrer" content="no-referrer">
     <meta http-equiv="X-Frame-Options" content="SAMEORIGIN">
     <meta http-equiv="X-Content-Type-Options" content="nosniff">
   `;
-  
   if (html.includes('</head>')) {
-    return html.replace('</head>', securityMeta + '</head>');
+    return html.replace('</head>', meta + '</head>');
   }
-  return securityMeta + html;
+  return meta + html;
 }
 
-// ==================== UI Functions ====================
-
-function showLoading(show) {
-  if (show) {
-    loadingOverlay.classList.add('visible');
-    statusBar.classList.add('loading');
-    goBtn.disabled = true;
-    goBtn.textContent = 'بارگذاری...';
-    errorState.classList.remove('visible');
-  } else {
-    loadingOverlay.classList.remove('visible');
-    statusBar.classList.remove('loading');
-    goBtn.disabled = false;
-    goBtn.textContent = 'بارگذاری';
-  }
-}
-
-function showError(message) {
-  showLoading(false);
-  errorMessage.textContent = message;
-  errorState.classList.add('visible');
-  webView.style.display = 'none';
-}
-
-function updateNavigationButtons() {
-  backBtn.disabled = history.length <= 1;
-  forwardBtn.disabled = true; // Simplified - no forward stack
-}
-
-function updateBookmarkButton() {
-  const isBookmarked = bookmarks.includes(currentUrl);
-  bookmarkBtn.classList.toggle('visible', !!currentUrl);
-  bookmarkBtn.textContent = isBookmarked ? '★ saved' : '★';
-}
-
-function updateTelegramUI() {
-  const isTelegram = !!webApp;
-  document.body.classList.toggle('telegram-mode', isTelegram);
-  
-  if (isTelegram) {
-    // Show Telegram-specific styling
-    document.body.classList.add('tg-webapp');
-  }
-}
-
-// ==================== Event Listeners ====================
-
-function setupEventListeners() {
-  goBtn.addEventListener('click', () => loadUrl(urlInput.value));
-  
-  urlInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') loadUrl(urlInput.value);
-  });
-  
-  retryBtn.addEventListener('click', () => {
-    const url = currentUrl || urlInput.value.trim();
-    if (url) loadUrl(url);
-  });
-  
-  backBtn.addEventListener('click', () => {
-    if (history.length > 1) {
-      history.shift(); // Remove current
-      const prev = history[0];
-      if (prev) loadUrl(prev);
-    }
-  });
-  
-  forwardBtn.addEventListener('click', goForward);
-  reloadBtn.addEventListener('click', () => {
-    if (currentUrl) loadUrl(currentUrl);
-  });
-  homeBtn.addEventListener('click', () => {
-    currentUrl = '';
-    urlInput.value = '';
-    webView.srcdoc = '';
-    webView.style.display = 'none';
-    errorState.classList.remove('visible');
-    updateBookmarkButton();
-  });
-  bookmarkBtn.addEventListener('click', bookmarkCurrentPage);
-  
-  // Theme toggle - double tap on title
-  let lastTap = 0;
-  document.querySelector('.title').addEventListener('click', (e) => {
-    const now = Date.now();
-    if (now - lastTap < 300) {
-      toggleTheme();
-      lastTap = 0;
-    } else {
-      lastTap = now;
-    }
-  });
+function goBack() {
+  if (history.length < 2) return;
+  const current = history.shift();
+  if (current) forwardStack.unshift(current);
+  const prev = history[0];
+  if (prev) loadUrl(prev);
 }
 
 function goForward() {
-  // Placeholder for forward navigation
-  urlInput.focus();
+  const next = forwardStack.shift();
+  if (next) {
+    history.unshift(next);
+    currentUrl = next;
+    urlInput.value = next;
+    updateNavigation();
+    loadUrl(next);
+  }
 }
 
-function bookmarkCurrentPage() {
+function reload() {
+  if (currentUrl) loadUrl(currentUrl);
+}
+
+function goHome() {
+  currentUrl = '';
+  urlInput.value = '';
+  webView.srcdoc = 'about:blank';
+  webView.style.display = 'none';
+  startScreen.style.display = 'flex';
+  errorPanel.classList.remove('visible');
+  forwardStack = [];
+  updateNavigation();
+  updateBookmarkBtn();
+}
+
+// ==================== Bookmarks ====================
+function toggleBookmark() {
   if (!currentUrl) return;
-  
-  const index = bookmarks.indexOf(currentUrl);
-  if (index >= 0) {
-    bookmarks.splice(index, 1);
+  const idx = bookmarks.indexOf(currentUrl);
+  if (idx >= 0) {
+    bookmarks.splice(idx, 1);
   } else {
     bookmarks.push(currentUrl);
-    if (bookmarks.length > 100) bookmarks.shift();
+    if (bookmarks.length > 200) bookmarks.shift();
   }
-  
   saveState();
-  updateBookmarkButton();
+  renderBookmarks();
+  updateBookmarkBtn();
 }
 
-function toggleTheme() {
-  const newTheme = theme === 'light' ? 'dark' : 'light';
-  applyTheme(newTheme);
+function updateBookmarkBtn() {
+  const isMarked = bookmarks.includes(currentUrl);
+  bookmarkBtn.classList.toggle('active', isMarked);
+  const svg = bookmarkBtn.querySelector('svg');
+  if (isMarked) svg.setAttribute('stroke', '#24c35f');
+  else svg.setAttribute('stroke', 'currentColor');
+}
+
+function renderBookmarks() {
+  bookmarkList.innerHTML = '';
+  if (bookmarks.length === 0) {
+    bookmarkEmpty.style.display = 'flex';
+    return;
+  }
+  bookmarkEmpty.style.display = 'none';
+  bookmarks.slice().reverse().forEach(url => {
+    const div = document.createElement('div');
+    div.className = 'bookmark-item';
+    const domain = getDomain(url);
+    div.innerHTML = `
+      <div class="item-favicon"><img src="${getFavicon(domain)}" onerror="this.style.display='none';this.parentElement.textContent='🌐'" style="width:16px;height:16px;border-radius:6px;"></div>
+      <div class="item-info">
+        <div class="item-title">${escapeHtml(getTitleFromUrl(url))}</div>
+        <div class="item-url">${escapeHtml(url)}</div>
+      </div>
+      <button class="item-remove" aria-label="حذف">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    `;
+    div.querySelector('.item-remove').addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeBookmark(url);
+    });
+    div.addEventListener('click', () => {
+      loadUrl(url);
+      closePanelEl(bookmarkPanel, bookmarkOverlay);
+    });
+    bookmarkList.appendChild(div);
+  });
+}
+
+function removeBookmark(url) {
+  bookmarks = bookmarks.filter(b => b !== url);
   saveState();
+  renderBookmarks();
+  updateBookmarkBtn();
+}
+
+function getTitleFromUrl(url) {
+  try {
+    const d = new URL(url).hostname;
+    return d.replace('www.', '');
+  } catch {
+    return url;
+  }
+}
+
+// ==================== History ====================
+function renderHistory() {
+  historyList.innerHTML = '';
+  if (history.length === 0) {
+    historyEmpty.style.display = 'flex';
+    return;
+  }
+  historyEmpty.style.display = 'none';
+  history.forEach(url => {
+    const div = document.createElement('div');
+    div.className = 'history-item';
+    const domain = getDomain(url);
+    const isCurrent = url === currentUrl;
+    if (isCurrent) div.classList.add('active');
+    div.innerHTML = `
+      <div class="item-favicon"><img src="${getFavicon(domain)}" onerror="this.style.display='none';this.parentElement.textContent='🌐'" style="width:16px;height:16px;border-radius:6px;"></div>
+      <div class="item-info">
+        <div class="item-title">${escapeHtml(getTitleFromUrl(url))}</div>
+        <div class="item-url">${escapeHtml(url)}</div>
+      </div>
+    `;
+    div.addEventListener('click', () => {
+      loadUrl(url);
+      closePanelEl(historyPanel, historyOverlay);
+    });
+    historyList.appendChild(div);
+  });
+}
+
+function clearHistory() {
+  history = [];
+  forwardStack = [];
+  saveState();
+  renderHistory();
+  updateNavigation();
+}
+
+// ==================== Quick Links ====================
+const DEFAULT_QUICK_LINKS = [
+  { title: 'گوگل', url: 'https://www.google.com', icon: '🔍' },
+  { title: 'ویکی‌پدیا فارسی', url: 'https://fa.wikipedia.org', icon: '📚' },
+  { title: 'بی‌بی‌سی فارسی', url: 'https://www.bbc.com/persian', icon: '📰' },
+  { title: 'گیت‌هاب', url: 'https://github.com', icon: '🐙' },
+];
+
+function renderQuickLinks() {
+  quickLinks.innerHTML = '';
+  DEFAULT_QUICK_LINKS.forEach(link => {
+    const div = document.createElement('div');
+    div.className = 'quick-link';
+    div.innerHTML = `
+      <div class="item-favicon" style="background:var(--accent-color);color:white;">${link.icon}</div>
+      <div style="font-size:12px;font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(link.title)}</div>
+    `;
+    div.addEventListener('click', () => loadUrl(link.url));
+    quickLinks.appendChild(div);
+  });
+}
+
+// ==================== UI Helpers ====================
+function showLoading(show) {
+  if (show) {
+    loadingOverlay.classList.add('visible');
+    errorPanel.classList.remove('visible');
+    goBtn.disabled = true;
+  } else {
+    loadingOverlay.classList.remove('visible');
+    goBtn.disabled = false;
+  }
+}
+
+function showError(title, desc) {
+  showLoading(false);
+  errorTitle.textContent = title;
+  errorDesc.textContent = desc;
+  errorPanel.classList.add('visible');
+  webView.style.display = 'none';
+  startScreen.style.display = 'none';
+}
+
+function updateNavigation() {
+  backBtn.disabled = history.length <= 1;
+  forwardBtn.disabled = forwardStack.length === 0;
+  backBtn.classList.toggle('active', !backBtn.disabled);
+  forwardBtn.classList.toggle('active', !forwardBtn.disabled);
+}
+
+function updateSecurityIndicator(hostname) {
+  securityText.textContent = hostname || 'ایمن';
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+function openPanelEl(panel, overlay) {
+  panel.classList.add('open');
+  overlay.classList.add('visible');
+}
+
+function closePanelEl(panel, overlay) {
+  panel.classList.remove('open');
+  overlay.classList.remove('visible');
+}
+
+// ==================== Event Listeners ====================
+function setupEventListeners() {
+  goBtn.addEventListener('click', () => loadUrl(urlInput.value));
+  urlInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') loadUrl(urlInput.value); });
+  retryBtn.addEventListener('click', () => { const u = currentUrl || urlInput.value.trim(); if (u) loadUrl(u); });
+  backBtn.addEventListener('click', goBack);
+  forwardBtn.addEventListener('click', goForward);
+  reloadBtn.addEventListener('click', reload);
+  // homeBtn removed in new design; home handled by clearing
+  bookmarkBtn.addEventListener('click', toggleBookmark);
+  themeBtn.addEventListener('click', toggleTheme);
+  menuBtn.addEventListener('click', () => openPanelEl(sidePanel, sidePanelOverlay));
+
+  closePanel.addEventListener('click', () => closePanelEl(sidePanel, sidePanelOverlay));
+  sidePanelOverlay.addEventListener('click', () => closePanelEl(sidePanel, sidePanelOverlay));
+
+  closeBookmarkPanel.addEventListener('click', () => closePanelEl(bookmarkPanel, bookmarkOverlay));
+  bookmarkOverlay.addEventListener('click', () => closePanelEl(bookmarkPanel, bookmarkOverlay));
+
+  closeHistoryPanel.addEventListener('click', () => closePanelEl(historyPanel, historyOverlay));
+  historyOverlay.addEventListener('click', () => closePanelEl(historyPanel, historyOverlay));
+
+  panelNewTab.addEventListener('click', goHome);
+  panelHistory.addEventListener('click', () => {
+    closePanelEl(sidePanel, sidePanelOverlay);
+    openPanelEl(historyPanel, historyOverlay);
+  });
+  panelBookmarks.addEventListener('click', () => {
+    closePanelEl(sidePanel, sidePanelOverlay);
+    openPanelEl(bookmarkPanel, bookmarkOverlay);
+  });
+  panelTheme.addEventListener('click', () => {
+    closePanelEl(sidePanel, sidePanelOverlay);
+    toggleTheme();
+  });
+  panelAbout.addEventListener('click', () => {
+    closePanelEl(sidePanel, sidePanelOverlay);
+    showError('درباره برنامه', 'مینی براوزر تلگرام — نسخه ۲.۰\nرایگان، بدون Railway، تنها Cloudflare Pages + GitHub.');
+  });
+
+  // Clicking start screen area loads from input
+  urlInput.addEventListener('focus', () => {
+    urlInput.select();
+  });
 }
 
 // ==================== Start ====================
-
 init();
 
 // Export for testing
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { isValidUrl, isPrivateIp, fixRelativeUrls };
+  module.exports = { isValidUrl, isPrivateIp, fixRelativeUrls, normalizeUrl };
 }

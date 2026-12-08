@@ -2,50 +2,179 @@
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-    <title>Telegram Mini Browser - مرورگر télگرام</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
+    <title>مینی براوزر تلگرام</title>
+    <meta name="description" content="مرورگر.formatted مینی‌ایپ تلگرام با پشتیبانی از فارسی و پوسته تار و روشن">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="app-container">
-        <!-- Toolbar -->
-        <div class="toolbar">
-            <div class="title">Telegram Mini Browser</div>
-            <div class="url-wrapper">
-                <input type="text" id="url-input" class="url-input" placeholder="آدرس وب‌سایت را وارد کنید..." aria-label="آدرس وب‌سایت">
-                <button class="go-btn" id="go-btn" aria-label="بارگذاری">بارگذاری</button>
+    <div class="app-shell">
+        <!-- App Header -->
+        <header class="app-header">
+            <div class="header-left">
+                <button class="icon-btn menu-btn" id="menu-btn" aria-label="منو">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                </button>
+                <div class="app-brand">
+                    <div class="brand-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-9 9 9 9 0 0 1-9-9 9 9 0 0 1 9-9 9 9 0 0 1 9 9"></path><line x1="12" y1="3" x2="12" y2="21"></line></svg>
+                    </div>
+                    <div class="brand-text">
+                        <div class="brand-name">مینی براوزر</div>
+                        <div class="brand-sub">تلگرام</div>
+                    </div>
+                </div>
+            </div>
+            <div class="header-right">
+                <button class="icon-btn theme-btn" id="theme-btn" aria-label="تغییر پوسته">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79"></path></svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Address Bar -->
+        <div class="address-bar">
+            <div class="address-wrapper">
+                <div class="security-indicator" id="security-indicator">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#24c35f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path></svg>
+                    <span class="security-text">ایمن</span>
+                </div>
+                <input type="url" id="url-input" class="url-input" placeholder="آدرس سایت را بنویسید… (مثال: example.com)" autocomplete="off" spellcheck="false" aria-label="آدرس وب‌سایت">
+                <button class="action-btn go-btn" id="go-btn" aria-label="بارگذاری صفحه">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"></line><polyline points="18 6 22 12 18 18"></polyline></svg>
+                </button>
             </div>
         </div>
 
-        <!-- Status Bar -->
-        <div class="status-bar" id="status-bar">در حال بارگذاری...</div>
-
-        <!-- Web View Area -->
-        <div class="page-area">
+        <!-- Main Content -->
+        <main class="main-content">
             <div class="web-view-container">
-                <iframe id="web-view" name="web-view" src="about:blank" style="display:none; width:100%; height:100%; border:none;"></iframe>
-                <div id="loading-overlay" class="loading-overlay">
-                    <div class="spinner"></div>
+                <iframe id="web-view" src="about:blank" allowfullscreen></iframe>
+                <div class="start-screen" id="start-screen">
+                    <div class="start-content">
+                        <div class="start-icon">
+                            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-color);"><path d="M21 12a9 9 0 0 1-9 9 9 9 0 0 1-9-9 9 9 0 0 1 9-9 9 9 0 0 1 9 9"></path><line x1="12" y1="3" x2="12" y2="21"></line></svg>
+                        </div>
+                        <h1 class="start-title">به مرورگر خوش آمدید</h1>
+                        <p class="start-sub">آدرس یک وب‌سایت را وارد کنید و مرور را شروع کنید.</p>
+                        <div class="quick-links" id="quick-links">
+                            <!-- populated by JS -->
+                        </div>
+                    </div>
                 </div>
-                <div id="error-state" class="error-state">
-                    <h2>خطا در بارگذاری</h2>
-                    <p id="error-message">Unable to load page</p>
-                    <button class="error-retry" id="retry-btn">تلاش مجدد</button>
+                <div class="loading-overlay" id="loading-overlay">
+                    <div class="spinner"></div>
+                    <div class="loading-text">در حال بارگذاری…</div>
+                </div>
+                <div class="error-panel" id="error-panel">
+                    <div class="error-content">
+                        <div class="error-icon">⚠️</div>
+                        <h2 id="error-title">خطا در بارگذاری</h2>
+                        <p id="error-desc">صفحه بارگذاری نشد.</p>
+                        <button class="btn btn-primary" id="retry-btn">تلاش مجدد</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Bottom Navigation -->
+        <nav class="bottom-nav">
+            <button class="nav-item" id="back-btn" aria-label="بازگشت" disabled>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                <span class="nav-label">بازگشت</span>
+            </button>
+            <button class="nav-item" id="forward-btn" aria-label="پیش‌رفت" disabled>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                <span class="nav-label">پیش‌رفت</span>
+            </button>
+            <button class="nav-item" id="reload-btn" aria-label="بارگذاری مجدد">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9 9 0 0 0-9 9"></path><polyline points="16 17 21 12 16 7"></polyline></svg>
+                <span class="nav-label">بارگذاری مجدد</span>
+            </button>
+            <button class="nav-item" id="bookmark-btn" aria-label="نشان‌ الشهر" title="نشان‌ الشهر">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-6-7 6"></path></svg>
+                <span class="nav-label">نشان‌ الشهر</span>
+            </button>
+            <button class="nav-item" id="tabs-btn" aria-label="برگ‌های باز">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="7" height="14" rx="1"></rect><rect x="15" y="3" width="7" height="14" rx="1"></rect><rect x="8.5" y="3" width="7" height="14" rx="1"></rect></svg>
+                <span class="nav-label">برگ‌ها</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- Side Panel (Menu) -->
+    <div class="side-panel-overlay" id="side-panel-overlay"></div>
+    <aside class="side-panel" id="side-panel">
+        <div class="panel-header">
+            <h3 class="panel-title">منو</h3>
+            <button class="icon-btn close-btn" id="close-panel" aria-label="بستن منو">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+        <div class="panel-content">
+            <div class="panel-section">
+                <div class="panel-item" id="panel-new-tab">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a6 6 0 0 0 6 6v7.5a6 6 0 0 0 6 6h2.5a4 4 0 0 0-4-4H21a4 4 0 0 0-4-4V9a4 4 0 0 0-4-4h-2.5a6 6 0 0 0-6 6z"></path><line x1="2" y1="7" x2="2" y2="17"></line><line x1="2" y1="7" x2="6" y2="7"></line></svg>
+                    <span>برگ جدید</span>
+                </div>
+                <div class="panel-item" id="panel-history">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 4.06L9.8 8.49"></path><path d="M3 3v5h5"></path></svg>
+                    <span>تاریخچه</span>
+                </div>
+                <div class="panel-item" id="panel-bookmarks">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-6-7 6"></path></svg>
+                    <span>نشان‌ الشهرها</span>
+                </div>
+                <div class="panel-item" id="panel-theme">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79"></path></svg>
+                    <span id="theme-label">تغییر پوسته</span>
+                </div>
+                <div class="panel-item" id="panel-about">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                    <span>درباره</span>
                 </div>
             </div>
         </div>
+    </aside>
 
-        <!-- Controls Bar -->
-        <div class="controls-bar" id="controls-bar">
-            <button class="control-btn" id="back-btn" disabled>از atrás</button>
-            <button class="control-btn" id="forward-btn" disabled>بعد</button>
-            <button class="control-btn" id="reload-btn">بارگذاری مجدد</button>
-            <button class="control-btn" id="home-btn">صفحه اول</button>
+    <!-- Bookmarks Panel -->
+    <div class="panel-overlay" id="bookmark-overlay"></div>
+    <aside class="slide-panel" id="bookmark-panel">
+        <div class="panel-header">
+            <h3 class="panel-title">نشان‌ الشهرها</h3>
+            <button class="icon-btn close-btn" id="close-bookmark-panel" aria-label="بستن">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
         </div>
+        <div class="panel-content">
+            <div class="empty-state" id="bookmark-empty" style="display:none;">
+                <div class="empty-icon">★</div>
+                <p>نشان‌ الشهری موجود نیست.</p>
+            </div>
+            <div class="bookmark-list" id="bookmark-list"></div>
+        </div>
+    </aside>
 
-        <!-- Bookmark Button -->
-        <button class="bookmark-btn" id="bookmark-btn" aria-label="Bookmark this page">★</button>
-    </div>
+    <!-- History Panel -->
+    <div class="panel-overlay" id="history-overlay"></div>
+    <aside class="slide-panel" id="history-panel">
+        <div class="panel-header">
+            <h3 class="panel-title">تاریخچه</h3>
+            <button class="icon-btn close-btn" id="close-history-panel" aria-label="بستن">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+        <div class="panel-content">
+            <div class="empty-state" id="history-empty" style="display:none;">
+                <div class="empty-icon">⏳</div>
+                <p>تاریخچه‌ای موجود نیست.</p>
+            </div>
+            <div class="history-list" id="history-list"></div>
+        </div>
+    </aside>
 
     <script src="app.js"></script>
 </body>
