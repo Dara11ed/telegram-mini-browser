@@ -6,7 +6,7 @@
  * - HTTPS only, SSRF protection (private/loopback/link-local/reserved IP blocking)
  * - DNS rebinding protection (IP resolved re-validated on redirect)
  * - Redirect re-validation against SSRF rules
- * - Cookie forwarding with SameSite/Secure filtering
+ * - Cookie forwarding and storage per session
  * - CSP stripping and replacement with restrictive policy
  * - X-Frame-Options removal (we control embedding via sandbox)
  * - Response size limit (10MB), fetch timeout (30s)
@@ -25,9 +25,7 @@ const PRIVATE_PREFIXES = [
 
 const BLOCKED_HOSTS = [
   'localhost', '127.0.0.1', '0.0.0.0', '::1', 'fe80::1',
-  '169.254.169.254',
-  'metadata.google.internal',
-  '169.254.169.254'
+  '169.254.169.254', 'metadata.google.internal'
 ];
 
 const RATE_LIMIT_WINDOW = 60 * 1000;
@@ -96,16 +94,15 @@ function validateUrl(urlString) {
       return { valid: false, error: 'Only HTTPS URLs are allowed' };
     }
     const hostname = url.hostname.toLowerCase();
+    if (BLOCKED_DOMAINS.has(hostname)) {
+      return { valid: false, error: 'Domain blocked by ad/tracker filter' };
+    }
     const parts = hostname.split('.');
     if (parts.length >= 2) {
       const domain2 = parts.slice(-2).join('.');
-      const domain3 = parts.slice(-3).join('.');
-      if (BLOCKED_DOMAINS.has(hostname) || BLOCKED_DOMAINS.has(domain2) || BLOCKED_DOMAINS.has(domain3)) {
+      if (BLOCKED_DOMAINS.has(domain2)) {
         return { valid: false, error: 'Domain blocked by ad/tracker filter' };
       }
-    }
-    if (BLOCKED_DOMAINS.has(hostname)) {
-      return { valid: false, error: 'Domain blocked by ad/tracker filter' };
     }
     if (isPrivateIp(hostname)) {
       return { valid: false, error: 'Access to private IP addresses is blocked' };
@@ -188,13 +185,18 @@ async function fetchWithValidation(targetUrl, session, attempt = 0) {
   const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
 
   try {
+    const fetchHeaders = {
+      'User-Agent': 'Mozilla/5.0 (compatible; Telegram-Mini-Browser/1.0)',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'fa,en-US;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+    };
+    if (session && session.cookies && session.cookies.size > 0) {
+      fetchHeaders['Cookie'] = Array.from(session.cookies.values()).join('; ');
+    }
+
     const response = await fetch(targetUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; Telegram-Mini-Browser/1.0)',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'fa,en-US;q=0.9,en;q=0.8',
-        'Cache-Control': 'no-cache',
-      },
+      headers: fetchHeaders,
       redirect: 'manual',
       signal: controller.signal,
     });
@@ -252,7 +254,6 @@ function rewriteHtml(html, baseUrl) {
     html = html.replace(/<meta[^>]*http-equiv=["']x-frame-options["'][^>]*>/gi, '');
 
     const parsedBase = new URL(baseUrl);
-    const baseUrlStr = parsedBase.origin + parsedBase.pathname.replace(/\/[^/]*$/, '/');
 
     html = html.replace(
       /(src|href|action|data-src|poster|icon)="([^"]*)"/gi,
@@ -314,20 +315,16 @@ function rewriteHtml(html, baseUrl) {
 }
 
 function extractAndStoreCookies(response, session) {
+  if (!session || !session.cookies) return;
   const cookies = response.headers.get('set-cookie');
-  if (!cookies || !session) return;
-  const cookieList = cookies.split(/\s*,\s*(?=[^=]+=)/);
+  if (!cookies) return;
+  const cookieList = Array.isArray(cookies) ? cookies : cookies.split(/\s*,\s*(?=[^=]+=)/);
   for (const cookie of cookieList) {
     const match = cookie.match(/^([^=]+)=/);
     if (match) {
       session.cookies.set(match[1].trim(), cookie);
     }
   }
-}
-
-function buildCookieHeader(session) {
-  if (!session || session.cookies.size === 0) return '';
-  return Array.from(session.cookies.values()).join('; ');
 }
 
 export const onRequestGet = async (context) => {
