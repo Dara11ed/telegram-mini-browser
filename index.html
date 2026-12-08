@@ -7,197 +7,200 @@
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
   <title>مینی براوزر تلگرام — حالت گمنام</title>
   <link rel="stylesheet" href="style.css">
-  <!-- Telegram WebApp SDK (official) -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
-  <div id="app">
-    <!-- Private Mode Banner (Firefox Private style) -->
-    <div class="private-banner">
-      <span class="private-icon">🎭</span>
-      <span class="private-text">حالت گمنام فعال است — تاریخچه، کوکی و فایل موقت ذخیره نمی‌شوند</span>
-      <button id="private-info-btn" class="private-info">درباره حالت گمنام</button>
+  <!-- Private Mode Banner (Firefox Private style) -->
+  <div class="private-banner">
+    <span class="private-icon">🎭</span>
+    <span class="private-text">حالت گمنام فعال است — تاریخچه، کوکی و فایل موقت ذخیره نمی‌شوند</span>
+    <button id="private-info-btn" class="private-info">درباره حالت گمنام</button>
+  </div>
+
+  <!-- Top Browser Bar (Chrome + Firefox hybrid) -->
+  <header class="browser-bar">
+    <div class="tab-strip">
+      <div class="tab-list" id="tab-list"></div>
+      <button class="tab new-tab" id="tab-new" title="تب جدید">+</button>
     </div>
 
-    <!-- Top Browser Bar (Chrome + Firefox hybrid) -->
-    <header class="browser-bar">
-      <!-- Tab Strip -->
-      <div class="tab-strip">
-        <div class="tab-list" id="tab-list"></div>
-        <button class="tab-new" id="tab-new" title="تب جدید">+</button>
+    <div class="omnibox-container">
+      <div class="security-indicator" id="security-indicator" title="اتصال ایمن">🔒</div>
+      <input type="text" id="url-input" placeholder="جست‌وجو یا وارد کردن آدرس سایت..." autocomplete="off" spellcheck="false">
+      <button id="go-btn" class="go-btn" title="برو">➜</button>
+    </div>
+
+    <div class="nav-controls">
+      <button id="back-btn" class="nav-btn disabled" title="بازگشت" disabled>◀</button>
+      <button id="forward-btn" class="nav-btn disabled" title="پیش‌رفت" disabled>▶</button>
+      <button id="reload-btn" class="nav-btn" title="بارگذاری مجدد">↻</button>
+      <button id="stop-btn" class="nav-btn hidden" title="توقف">⏹</button>
+    </div>
+
+    <button id="menu-btn" class="menu-btn" title="منو و تنظیمات">⋮</button>
+  </header>
+
+  <!-- Main Content -->
+  <main class="browser-main">
+    <div id="tab-views" class="tab-views"></div>
+
+    <!-- Global start screen (used when no tab is active) -->
+    <div id="start-screen" class="start-screen">
+      <div class="private-header">
+        <div class="private-icon-big">🎭</div>
+        <h1 class="private-title">حالت گمنام</h1>
+        <p class="private-subtitle">در حالت گمنام، فعالیت جست‌وجو و مرور در دستگاه شما ذخیره نمی‌شود.</p>
       </div>
 
-      <!-- Address Bar / Omnibox -->
-      <div class="omnibox-container">
-        <div class="security-indicator" id="security-indicator" title="اتصال ایمن">🔒</div>
-        <input type="text" id="url-input" placeholder="جست‌وجو یا وارد کردن آدرس سایت..." autocomplete="off" spellcheck="false">
-        <button id="go-btn" class="go-btn" title="برو">➜</button>
+      <div class="shortcuts">
+        <h3 class="section-title">برابری سریع</h3>
+        <div id="quick-links" class="shortcut-grid"></div>
       </div>
 
-      <!-- Navigation Controls -->
-      <div class="nav-controls">
-        <button id="back-btn" class="nav-btn disabled" title="بازگشت" disabled>◀</button>
-        <button id="forward-btn" class="nav-btn disabled" title="پیش‌رفت" disabled>▶</button>
-        <button id="reload-btn" class="nav-btn" title="بارگذاری مجدد">↻</button>
-        <button id="stop-btn" class="nav-btn hidden" title="توقف">⏹</button>
-      </div>
-
-      <!-- Menu (Chrome style three dots) -->
-      <button id="menu-btn" class="menu-btn" title="منو و تنظیمات">⋮</button>
-    </header>
-
-    <!-- Main Content -->
-    <main class="browser-main">
-      <!-- Tab Views Container -->
-      <div id="tab-views" class="tab-views"></div>
-
-      <!-- Start Screen (Firefox Private new tab style) -->
-      <div id="start-screen" class="start-screen active">
-        <div class="private-header">
-          <div class="private-icon-big">🎭</div>
-          <h1 class="private-title">حالت گمنام</h1>
-          <p class="private-subtitle">در حالت گمنام، فعالیت جست‌وجو و مرور در دستگاه شما ذخیره نمی‌شود.</p>
-        </div>
-
-        <div class="shortcuts">
-          <h3 class="section-title">برابری سریع</h3>
-          <div class="shortcut-grid" id="shortcut-grid"></div>
-        </div>
-
-        <div class="recent-section">
-          <h3 class="section-title">بازدیدهای اخیر</h3>
-          <div class="recent-list" id="recent-list">
-            <div class="empty-recent">بازدیدی ثبت نشده است.</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Loading Overlay -->
-      <div id="loading-overlay" class="loading-overlay">
-        <div class="spinner"></div>
-        <div class="loading-text">بارگذاری...</div>
-      </div>
-
-      <!-- Error Panel -->
-      <div id="error-panel" class="error-panel hidden">
-        <div class="error-content">
-          <div class="error-icon">⚠</div>
-          <h2 id="error-title">خطا</h2>
-          <p id="error-desc"></p>
-          <div class="error-actions">
-            <button id="retry-btn" class="btn-primary">تلاش مجدد</button>
-            <button id="home-btn" class="btn-secondary">صفحه اصلی</button>
-          </div>
-        </div>
-      </div>
-    </main>
-
-    <!-- Bottom Navigation (Telegram Mini App style) -->
-    <nav class="bottom-nav">
-      <button class="nav-item" id="btn-home" title="صفحه اصلی">🏠</button>
-      <button class="nav-item" id="btn-history" title="تاریخچه">🕒</button>
-      <button class="nav-item" id="btn-tabs" title="تب‌ها">📑</button>
-      <button class="nav-item" id="btn-menu" title="منو">⋮</button>
-    </nav>
-
-    <!-- Side / Menu Panel (Chrome style dropdown) -->
-    <div id="menu-overlay" class="menu-overlay hidden"></div>
-    <div id="menu-panel" class="menu-panel hidden">
-      <div class="menu-section">
-        <div class="menu-item" id="menu-new-tab">
-          <span class="menu-icon">+</span>
-          <span class="menu-label">تب جدید</span>
-        </div>
-        <div class="menu-item" id="menu-new-private-tab">
-          <span class="menu-icon">🎭</span>
-          <span class="menu-label">تب جدید گمنام</span>
-        </div>
-        <div class="menu-separator"></div>
-        <div class="menu-item" id="menu-history">
-          <span class="menu-icon">🕒</span>
-          <span class="menu-label">تاریخچه</span>
-        </div>
-        <div class="menu-item" id="menu-bookmarks">
-          <span class="menu-icon">★</span>
-          <span class="menu-label">نشان‌ شهری‌ها</span>
-        </div>
-        <div class="menu-separator"></div>
-        <div class="menu-item" id="menu-downloads">
-          <span class="menu-icon">⬇</span>
-          <span class="menu-label">دانلودها</span>
-        </div>
-        <div class="menu-item" id="menu-bookmarks-manager">
-          <span class="menu-icon">📑</span>
-          <span class="menu-label">مدیریت نشان‌ شهری‌ها</span>
-        </div>
-        <div class="menu-separator"></div>
-        <div class="menu-item" id="menu-settings">
-          <span class="menu-icon">⚙</span>
-          <span class="menu-label">تنظیمات</span>
-        </div>
-        <div class="menu-item" id="menu-about">
-          <span class="menu-icon">ℹ</span>
-          <span class="menu-label">درباره مرورگر</span>
+      <div class="recent-section">
+        <h3 class="section-title">بازدیدهای اخیر</h3>
+        <div id="recent-list" class="recent-list">
+          <div class="empty-recent">بازدیدی ثبت نشده است.</div>
         </div>
       </div>
     </div>
 
-    <!-- History Panel -->
-    <div id="history-overlay" class="panel-overlay hidden"></div>
-    <div id="history-panel" class="side-panel hidden">
-      <div class="panel-header">
-        <button id="close-history" class="panel-back">←</button>
-        <span>تاریخچه بازدید</span>
-        <button id="clear-history" class="panel-action">پاک‌سازی همه</button>
-      </div>
-      <div id="history-list"></div>
+    <!-- Global loading overlay -->
+    <div id="loading-overlay" class="loading-overlay hidden">
+      <div class="spinner"></div>
+      <div class="loading-text">بارگذاری...</div>
     </div>
 
-    <!-- Bookmarks Panel -->
-    <div id="bookmark-overlay" class="panel-overlay hidden"></div>
-    <div id="bookmark-panel" class="side-panel hidden">
-      <div class="panel-header">
-        <button id="close-bookmark" class="panel-back">←</button>
-        <span>نشان‌ شهری‌ها</span>
-        <button id="add-bookmark" class="panel-action">افزودن</button>
+    <!-- Global error panel -->
+    <div id="error-panel" class="error-panel hidden">
+      <div class="error-content">
+        <div class="error-icon">⚠</div>
+        <h2 id="error-title">خطا</h2>
+        <p id="error-desc"></p>
+        <div class="error-actions">
+          <button id="retry-btn" class="btn-primary">تلاش مجدد</button>
+          <button id="home-btn" class="btn-secondary">صفحه اصلی</button>
+        </div>
       </div>
-      <div id="bookmark-list"></div>
     </div>
+  </main>
 
-    <!-- Settings Panel -->
-    <div id="settings-overlay" class="panel-overlay hidden"></div>
-    <div id="settings-panel" class="side-panel hidden">
-      <div class="panel-header">
-        <button id="close-settings" class="panel-back">←</button>
-        <span>تنظیمات</span>
+  <!-- Bottom Navigation -->
+  <nav class="bottom-nav">
+    <button class="nav-item" id="btn-home" title="صفحه اصلی">🏠</button>
+    <button class="nav-item" id="btn-bookmarks" title="نشان‌ شهری‌ها">★</button>
+    <button class="nav-item" id="btn-history" title="تاریخچه">🕒</button>
+    <button class="nav-item" id="btn-tabs" title="تب‌ها">📑</button>
+    <button class="nav-item" id="btn-menu" title="منو">⋮</button>
+  </nav>
+
+  <!-- Menu Overlay -->
+  <div id="side-panel-overlay" class="panel-overlay hidden"></div>
+
+  <!-- Side / Menu Panel (Chrome style dropdown) -->
+  <div id="side-panel" class="side-panel hidden">
+    <div class="panel-header">
+      <button id="close-panel" class="panel-back">←</button>
+      <span>منو</span>
+    </div>
+    <div class="menu-section">
+      <div class="menu-item" id="panel-new-tab">
+        <span class="menu-icon">+</span>
+        <span class="menu-label">تب جدید</span>
       </div>
-      <div class="settings-list">
-        <div class="setting-item">
-          <span class="setting-label">موتور جست‌وجو پیش‌فرض</span>
-          <select id="search-engine-select">
-            <option value="duckduckgo">DuckDuckGo</option>
-            <option value="bing">بینگ</option>
-            <option value="google">گوگل</option>
-          </select>
-        </div>
-        <div class="setting-item">
-          <label class="toggle-row">
-            <span class="setting-label">مسدودسازی تبلیغات و ردیاب‌ها</span>
-            <input type="checkbox" id="adblock-toggle" checked>
-            <span class="toggle-switch"></span>
-          </label>
-        </div>
-        <div class="setting-item">
-          <label class="toggle-row">
-            <span class="setting-label">وضعیت تار / روشن</span>
-            <input type="checkbox" id="theme-toggle">
-            <span class="toggle-switch"></span>
-          </label>
-        </div>
-        <div class="setting-item">
-          <span class="setting-label">حالت گمنام</span>
-          <span class="setting-value">فعال (ثابت)</span>
-        </div>
+      <div class="menu-item" id="panel-new-private-tab">
+        <span class="menu-icon">🎭</span>
+        <span class="menu-label">تب جدید گمنام</span>
+      </div>
+      <div class="menu-separator"></div>
+      <div class="menu-item" id="panel-history">
+        <span class="menu-icon">🕒</span>
+        <span class="menu-label">تاریخچه</span>
+      </div>
+      <div class="menu-item" id="panel-bookmarks">
+        <span class="menu-icon">★</span>
+        <span class="menu-label">نشان‌ شهری‌ها</span>
+      </div>
+      <div class="menu-separator"></div>
+      <div class="menu-item" id="panel-downloads">
+        <span class="menu-icon">⬇</span>
+        <span class="menu-label">دانلودها</span>
+      </div>
+      <div class="menu-item" id="panel-bookmarks-manager">
+        <span class="menu-icon">📑</span>
+        <span class="menu-label">مدیریت نشان‌ شهری‌ها</span>
+      </div>
+      <div class="menu-separator"></div>
+      <div class="menu-item" id="panel-theme">
+        <span class="menu-icon">🌙</span>
+        <span class="menu-label">تغییر تم</span>
+      </div>
+      <div class="menu-item" id="panel-settings">
+        <span class="menu-icon">⚙</span>
+        <span class="menu-label">تنظیمات</span>
+      </div>
+      <div class="menu-item" id="panel-about">
+        <span class="menu-icon">ℹ</span>
+        <span class="menu-label">درباره مرورگر</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Panel -->
+  <div id="history-overlay" class="panel-overlay hidden"></div>
+  <div id="history-panel" class="side-panel hidden">
+    <div class="panel-header">
+      <button id="close-history-panel" class="panel-back">←</button>
+      <span>تاریخچه بازدید</span>
+      <button id="clear-history" class="panel-action">پاک‌سازی همه</button>
+    </div>
+    <div id="history-list"></div>
+  </div>
+
+  <!-- Bookmarks Panel -->
+  <div id="bookmark-overlay" class="panel-overlay hidden"></div>
+  <div id="bookmark-panel" class="side-panel hidden">
+    <div class="panel-header">
+      <button id="close-bookmark-panel" class="panel-back">←</button>
+      <span>نشان‌ شهری‌ها</span>
+      <button id="add-bookmark" class="panel-action">افزودن</button>
+    </div>
+    <div id="bookmark-list"></div>
+  </div>
+
+  <!-- Settings Panel -->
+  <div id="settings-overlay" class="panel-overlay hidden"></div>
+  <div id="settings-panel" class="side-panel hidden">
+    <div class="panel-header">
+      <button id="close-settings-panel" class="panel-back">←</button>
+      <span>تنظیمات</span>
+    </div>
+    <div class="settings-list">
+      <div class="setting-item">
+        <span class="setting-label">موتور جست‌وجو پیش‌فرض</span>
+        <select id="search-engine-select">
+          <option value="duckduckgo">DuckDuckGo</option>
+          <option value="bing">بینگ</option>
+          <option value="google">گوگل</option>
+        </select>
+      </div>
+      <div class="setting-item">
+        <label class="toggle-row">
+          <span class="setting-label">مسدودسازی تبلیغات و ردیاب‌ها</span>
+          <input type="checkbox" id="adblock-toggle" checked>
+          <span class="toggle-switch"></span>
+        </label>
+      </div>
+      <div class="setting-item">
+        <label class="toggle-row">
+          <span class="setting-label">وضعیت تار / روشن</span>
+          <input type="checkbox" id="theme-toggle">
+          <span class="toggle-switch"></span>
+        </label>
+      </div>
+      <div class="setting-item">
+        <span class="setting-label">حالت گمنام</span>
+        <span class="setting-value">فعال (ثابت)</span>
       </div>
     </div>
   </div>
@@ -231,7 +234,6 @@
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { height: 100%; font-family: Vazirmatn, Segoe UI, Tahoma, sans-serif; background: var(--chrome-gray); color: var(--text-primary); overflow: hidden; }
-    #app { height: 100%; display: flex; flex-direction: column; }
 
     /* Private Banner */
     .private-banner {
@@ -391,7 +393,6 @@
 
     /* Main Content */
     .browser-main { flex: 1; overflow: hidden; position: relative; background: var(--chrome-gray); }
-
     .tab-views { height: 100%; }
     .tab-view { height: 100%; display: none; flex-direction: column; background: var(--chrome-gray); }
     .tab-view.active { display: flex; }
@@ -425,16 +426,13 @@
       font-weight: 600;
       color: var(--text-secondary);
       margin-bottom: 12px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
     }
     .shortcut-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
       gap: 12px;
     }
-    .shortcut-link {
+    .quick-link {
       background: #ffffff;
       border: 1px solid var(--chrome-border);
       border-radius: 10px;
@@ -446,9 +444,9 @@
       cursor: pointer;
       transition: transform 0.1s, box-shadow 0.1s;
     }
-    .shortcut-link:active { transform: scale(0.96); }
-    .shortcut-link:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.08); border-color: #ccc; }
-    .shortcut-icon {
+    .quick-link:active { transform: scale(0.96); }
+    .quick-link:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.08); border-color: #ccc; }
+    .quick-link .item-favicon {
       width: 40px; height: 40px;
       background: #f1f3f4;
       border-radius: 10px;
@@ -457,7 +455,8 @@
       justify-content: center;
       font-size: 20px;
     }
-    .shortcut-text {
+    .quick-link .item-favicon img { width: 100%; height: 100%; border-radius: 10px; object-fit: cover; }
+    .quick-link .ql-text {
       font-size: 13px;
       font-weight: 500;
       color: var(--text-primary);
@@ -489,6 +488,7 @@
       font-size: 16px;
       flex-shrink: 0;
     }
+    .recent-favicon img { width: 100%; height: 100%; border-radius: 6px; object-fit: cover; }
     .recent-info { flex: 1; min-width: 0; }
     .recent-title { font-size: 13px; font-weight: 500; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .recent-url { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -531,6 +531,7 @@
     }
     .error-panel.hidden { display: none; }
     .error-panel:not(.hidden) { display: flex; }
+    .error-panel.visible { display: flex; }
     .error-icon { font-size: 40px; }
     .error-panel h2 { font-size: 20px; color: var(--text-primary); }
     .error-panel p { color: var(--text-secondary); font-size: 14px; margin-bottom: 16px; }
@@ -579,17 +580,17 @@
     .nav-item.active { color: var(--accent); }
 
     /* Overlays */
-    .menu-overlay, .panel-overlay {
+    .panel-overlay {
       position: fixed; inset: 0;
       background: rgba(0,0,0,0.4);
       display: none;
       z-index: 200;
     }
-    .menu-overlay.hidden, .panel-overlay.hidden { display: none; }
-    .menu-overlay:not(.hidden), .panel-overlay:not(.hidden) { display: block; }
+    .panel-overlay.hidden { display: none; }
+    .panel-overlay.visible { display: block; }
 
     /* Menu Panel (Chrome style) */
-    .menu-panel {
+    .side-panel {
       position: fixed;
       top: 45px; right: 12px;
       width: 260px;
@@ -602,8 +603,8 @@
       z-index: 250;
       overflow: hidden;
     }
-    .menu-panel.hidden { display: none; }
-    .menu-panel:not(.hidden) { display: flex; }
+    .side-panel.hidden { display: none; }
+    .side-panel.open { display: flex; }
 
     .menu-section { padding: 8px 0; }
     .menu-item {
@@ -624,7 +625,7 @@
       margin: 6px 0;
     }
 
-    /* Side Panels */
+    /* Side Panels (History, Bookmarks, Settings) */
     .side-panel {
       position: fixed;
       top: 0; right: 0;
@@ -638,8 +639,8 @@
       z-index: 250;
       box-shadow: -4px 0 12px rgba(0,0,0,0.1);
     }
-    .side-panel.hidden { display: none; }
     .side-panel:not(.hidden) { display: flex; }
+    .side-panel.open { display: flex; }
 
     .panel-header {
       background: #f8f9fa;
@@ -693,6 +694,42 @@
     .toggle-row input:checked + .toggle-switch { background: var(--accent); }
     .toggle-row input:checked + .toggle-switch::after { transform: translateX(20px); }
 
+    /* Bookmark/History items */
+    .item {
+      background: #ffffff;
+      border: 1px solid var(--chrome-border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      margin-bottom: 8px;
+    }
+    .item:hover { background: #f8f9fa; }
+    .item-favicon {
+      width: 32px; height: 32px;
+      border-radius: 6px;
+      background: #f1f3f4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .item-favicon img { width: 100%; height: 100%; border-radius: 6px; object-fit: cover; }
+    .item-info { flex: 1; min-width: 0; }
+    .item-title { font-size: 13px; font-weight: 500; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-url { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-remove {
+      background: none;
+      border: none;
+      color: var(--danger);
+      cursor: pointer;
+      font-size: 16px;
+      padding: 4px;
+    }
+    .item-remove:hover { color: #b00020; }
     .empty-state { color: var(--text-secondary); text-align: center; padding: 20px; font-size: 13px; }
 
     /* Responsive */
