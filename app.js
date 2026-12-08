@@ -11,7 +11,7 @@ const CONFIG = {
     duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=%s' },
     bing: { name: 'بینگ', url: 'https://www.bing.com/search?q=%s' },
   },
-  defaultSearchEngine: 'google',
+  defaultSearchEngine: 'duckduckgo',
 };
 
 let tabs = [];
@@ -90,7 +90,7 @@ function init() {
   loadState();
   applyTheme(theme);
   initTelegram();
-  createTab('https://www.google.com', 'صفحه اصلی', true);
+  createTab('https://example.com', 'صفحه اصلی', true);
   renderTabs();
   renderQuickLinks();
   renderBookmarks();
@@ -276,7 +276,7 @@ function closeTab(tabId) {
   if (view) view.remove();
 
   if (tabs.length === 0) {
-    createTab('https://www.google.com', 'صفحه اصلی', true);
+    createTab('https://example.com', 'صفحه اصلی', true);
   } else if (activeTabId === tabId) {
     const newIndex = Math.min(index, tabs.length - 1);
     setActiveTab(tabs[newIndex].id);
@@ -365,7 +365,8 @@ function isPrivateIp(hostname) {
 }
 
 function getFavicon(domain) {
-  return `https://www.google.com/s2/favicons?domain=${domain}&sz=32`;
+  // Neutral favicon service — avoids Google dependency (rate-limited via proxy)
+  return `https://duckduckgo.com/favicon.ico?u=https://${domain}/`;
 }
 
 // ==================== Navigation ====================
@@ -689,7 +690,7 @@ function renderHistory() {
 
 function renderQuickLinks() {
   const links = [
-    { title: 'گوگل', url: 'https://www.google.com', icon: '🔍' },
+    { title: 'Example.com', url: 'https://example.com', icon: '🌐' },
     { title: 'ویکی‌پدیا فارسی', url: 'https://fa.wikipedia.org', icon: '📚' },
     { title: 'بی‌بی‌سی فارسی', url: 'https://www.bbc.com/persian', icon: '📰' },
     { title: 'گیت‌هاب', url: 'https://github.com', icon: '🐙' },
@@ -817,7 +818,7 @@ function setupEventListeners() {
 
   // Tab new
   tabNewBtn.addEventListener('click', () => {
-    createTab('https://www.google.com', 'تب جدید', true);
+    createTab('https://example.com', 'تب جدید', true);
   });
 
   // Menu
@@ -836,7 +837,7 @@ function setupEventListeners() {
 
   panelNewTab.addEventListener('click', () => {
     closePanelEl(sidePanel, sidePanelOverlay);
-    createTab('https://www.google.com', 'تب جدید', true);
+    createTab('https://example.com', 'تب جدید', true);
   });
   panelHistory.addEventListener('click', () => {
     closePanelEl(sidePanel, sidePanelOverlay);
