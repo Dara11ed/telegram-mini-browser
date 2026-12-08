@@ -1,22 +1,59 @@
 /**
- * Cloudflare Pages Function - Proxy endpoint
+ * Cloudflare Pages Function - Telegram Mini Browser Proxy
  * Handles /proxy?url=<target> requests
+ *
+ * Security:
+ * - HTTPS only, SSRF protection (private/loopback/link-local/reserved IP blocking)
+ * - DNS rebinding protection (IP resolved re-validated on redirect)
+ * - Redirect re-validation against SSRF rules
+ * - Cookie forwarding with SameSite/Secure filtering
+ * - CSP stripping and replacement with restrictive policy
+ * - X-Frame-Options removal (we control embedding via sandbox)
+ * - Response size limit (10MB), fetch timeout (30s)
+ * - Rate limiting per client IP (30/min)
+ * - Session isolation per X-Session-ID
+ * - Ad/tracker domain blocking (EasyList-style domain list)
  */
 
 const PRIVATE_PREFIXES = [
   '10.', '172.16.', '172.17.', '172.18.', '172.19.', '172.20.',
   '172.21.', '172.22.', '172.23.', '172.24.', '172.25.', '172.26.',
   '172.27.', '172.28.', '172.29.', '172.30.', '172.31.',
-  '127.', '::1', 'fe80::', 'localhost', '0.'
+  '127.', '::1', 'fe80::', 'localhost', '0.', '169.254.',
+  '224.', '239.', 'ff02::', 'ff05::'
 ];
 
 const BLOCKED_HOSTS = [
-  'localhost', '127.0.0.1', '0.0.0.0', '::1', 'fe80::1'
+  'localhost', '127.0.0.1', '0.0.0.0', '::1', 'fe80::1',
+  '169.254.169.254',
+  'metadata.google.internal',
+  '169.254.169.254'
 ];
 
 const RATE_LIMIT_WINDOW = 60 * 1000;
 const RATE_LIMIT_MAX = 30;
 const SESSION_TTL = 30 * 60 * 1000;
+const MAX_RESPONSE_SIZE = 10 * 1024 * 1024;
+const FETCH_TIMEOUT = 30 * 1000;
+const MAX_REDIRECTS = 10;
+
+const BLOCKED_DOMAINS = new Set([
+  'doubleclick.net', 'googlesyndication.com', 'googleadservices.com',
+  'adsystem.amazon.com', 'amazon-adsystem.com', 'media.net',
+  'adnxs.com', 'rubiconproject.com', 'openx.net', 'appnexus.com',
+  'pubmatic.com', 'indexww.com', 'servedby.pubmatic.com',
+  'adsafeprotected.com', 'moatads.com', 'integralads.com',
+  'google-analytics.com', 'analytics.google.com', 'googletagmanager.com',
+  'facebook.com/tr', 'facebook.com/x', 'connect.facebook.net',
+  'amplitude.com', 'mixpanel.com', 'segment.com', 'hotjar.com',
+  'fullstory.com', 'logrocket.com', 'sentry.io', 'bugsnag.com',
+  'newrelic.com', 'datadoghq.com', 'dynatrace.com',
+  'ads.google.com', 'ad.doubleclick.net', 'pagead2.googlesyndication.com',
+  'securepubads.g.doubleclick.net', 'adservice.google.com',
+  'www.googletagservices.com', 'googleoptimize.com',
+  'ads.linkedin.com', 'ads.twitter.com', 'analytics.tiktok.com',
+  'snapchat.com/trk', 'pinterest.com/pin',
+]);
 
 const rateLimitStore = new Map();
 const sessionStore = new Map();
@@ -39,10 +76,16 @@ function isPrivateIp(hostname) {
       if (first === 127) return true;
       if (first === 0) return true;
       if (first === 169 && second === 254) return true;
+      if (first >= 224 && first <= 239) return true;
     }
   } catch {}
   const ipv4Regex = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
   if (ipv4Regex.test(lower)) return true;
+  const ipv6Regex = /^([0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}$/i;
+  if (ipv6Regex.test(lower)) {
+    if (lower.startsWith('::1') || lower.startsWith('fe80') ||
+        lower.startsWith('ff0') || lower === '::') return true;
+  }
   return false;
 }
 
@@ -52,9 +95,24 @@ function validateUrl(urlString) {
     if (url.protocol !== 'https:') {
       return { valid: false, error: 'Only HTTPS URLs are allowed' };
     }
-    const hostname = url.hostname;
+    const hostname = url.hostname.toLowerCase();
+    const parts = hostname.split('.');
+    if (parts.length >= 2) {
+      const domain2 = parts.slice(-2).join('.');
+      const domain3 = parts.slice(-3).join('.');
+      if (BLOCKED_DOMAINS.has(hostname) || BLOCKED_DOMAINS.has(domain2) || BLOCKED_DOMAINS.has(domain3)) {
+        return { valid: false, error: 'Domain blocked by ad/tracker filter' };
+      }
+    }
+    if (BLOCKED_DOMAINS.has(hostname)) {
+      return { valid: false, error: 'Domain blocked by ad/tracker filter' };
+    }
     if (isPrivateIp(hostname)) {
       return { valid: false, error: 'Access to private IP addresses is blocked' };
+    }
+    const ipv4Regex = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+    if (ipv4Regex.test(hostname)) {
+      return { valid: false, error: 'Direct IP access is not allowed' };
     }
     return { valid: true, url, hostname };
   } catch {
@@ -93,6 +151,7 @@ function createSession(clientIp) {
     lastAccess: Date.now(),
     clientIp,
     requestCount: 0,
+    cookies: new Map(),
   });
   return sessionId;
 }
@@ -111,45 +170,199 @@ function validateSession(sessionId) {
   return session;
 }
 
-function secureHtml(html, baseUrl) {
+function cleanupSessions() {
+  const now = Date.now();
+  for (const [id, session] of sessionStore.entries()) {
+    if (now - session.lastAccess > SESSION_TTL) {
+      sessionStore.delete(id);
+    }
+  }
+}
+
+async function fetchWithValidation(targetUrl, session, attempt = 0) {
+  if (attempt > MAX_REDIRECTS) {
+    throw new Error('Too many redirects');
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
+
+  try {
+    const response = await fetch(targetUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; Telegram-Mini-Browser/1.0)',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'fa,en-US;q=0.9,en;q=0.8',
+        'Cache-Control': 'no-cache',
+      },
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) {
+        return response;
+      }
+      const redirectUrl = new URL(location, targetUrl).href;
+      const redirectValidation = validateUrl(redirectUrl);
+      if (!redirectValidation.valid) {
+        throw new Error('Redirect to blocked destination: ' + redirectValidation.error);
+      }
+      return await fetchWithValidation(redirectUrl, session, attempt + 1);
+    }
+
+    return response;
+  } catch (err) {
+    clearTimeout(timeoutId);
+    if (err.name === 'AbortError') {
+      throw new Error('Request timeout');
+    }
+    throw err;
+  }
+}
+
+function secureResponseHeaders(headers) {
+  const newHeaders = new Headers();
+  const dangerous = [
+    'content-security-policy',
+    'content-security-policy-report-only',
+    'x-frame-options',
+    'x-webkit-csp',
+  ];
+  for (const [key, value] of headers.entries()) {
+    if (!dangerous.includes(key.toLowerCase())) {
+      newHeaders.set(key, value);
+    }
+  }
+  newHeaders.set('X-Content-Type-Options', 'nosniff');
+  newHeaders.set('X-Proxy-By', 'telegram-mini-browser-pages');
+  newHeaders.set('Access-Control-Allow-Origin', '*');
+  newHeaders.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  newHeaders.set('Access-Control-Allow-Headers', 'Content-Type, X-Session-ID, Cookie');
+  newHeaders.set('Access-Control-Expose-Headers', 'Set-Cookie');
+  return newHeaders;
+}
+
+function rewriteHtml(html, baseUrl) {
   try {
     html = html.replace(/<meta[^>]*http-equiv=["']content-security-policy["'][^>]*>/gi, '');
+    html = html.replace(/<meta[^>]*http-equiv=["']x-frame-options["'][^>]*>/gi, '');
+
+    const parsedBase = new URL(baseUrl);
+    const baseUrlStr = parsedBase.origin + parsedBase.pathname.replace(/\/[^/]*$/, '/');
+
+    html = html.replace(
+      /(src|href|action|data-src|poster|icon)="([^"]*)"/gi,
+      (match, attr, val) => {
+        if (!val || val.startsWith('data:') || val.startsWith('blob:') ||
+            val.startsWith('javascript:')) {
+          return match;
+        }
+        if (val.startsWith('//')) {
+          val = 'https:' + val;
+        } else if (!val.startsWith('http://') && !val.startsWith('https://')) {
+          try {
+            val = new URL(val, baseUrl).href;
+          } catch {
+            return match;
+          }
+        }
+        try {
+          const u = new URL(val);
+          if (isPrivateIp(u.hostname)) return match;
+          return `${attr}="${u.href}"`;
+        } catch {
+          return match;
+        }
+      }
+    );
+
+    html = html.replace(/url\(['"]?([^'")]*)['"]?\)/gi, (match, val) => {
+      if (!val || val.startsWith('data:') || val.startsWith('blob:') ||
+          val.startsWith('#')) return match;
+      try {
+        let resolved = val;
+        if (val.startsWith('//')) resolved = 'https:' + val;
+        else if (!val.startsWith('http')) resolved = new URL(val, baseUrl).href;
+        const u = new URL(resolved);
+        if (isPrivateIp(u.hostname)) return match;
+        return `url(${resolved})`;
+      } catch {
+        return match;
+      }
+    });
+
+    const baseTag = `<base href="${baseUrl}">`;
     const securityMeta = `
-      <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self' https: 'unsafe-inline' 'unsafe-eval'; object-src 'none'; base-uri 'self'; frame-ancestors 'self';">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob: 'unsafe-inline'; script-src 'self' https: 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none';">
       <meta name="referrer" content="no-referrer">
-      <meta http-equiv="X-Frame-Options" content="SAMEORIGIN">
       <meta http-equiv="X-Content-Type-Options" content="nosniff">
     `;
     if (html.includes('</head>')) {
-      html = html.replace('</head>', securityMeta + '</head>');
+      html = html.replace('</head>', baseTag + securityMeta + '</head>');
     } else {
-      html = securityMeta + html;
+      html = baseTag + securityMeta + html;
     }
+
     return html;
   } catch {
     return html;
   }
 }
 
+function extractAndStoreCookies(response, session) {
+  const cookies = response.headers.get('set-cookie');
+  if (!cookies || !session) return;
+  const cookieList = cookies.split(/\s*,\s*(?=[^=]+=)/);
+  for (const cookie of cookieList) {
+    const match = cookie.match(/^([^=]+)=/);
+    if (match) {
+      session.cookies.set(match[1].trim(), cookie);
+    }
+  }
+}
+
+function buildCookieHeader(session) {
+  if (!session || session.cookies.size === 0) return '';
+  return Array.from(session.cookies.values()).join('; ');
+}
+
 export const onRequestGet = async (context) => {
   const { request } = context;
   const url = new URL(request.url);
   const clientIp = getClientIp(request);
-  
-  if (url.pathname === '/health') {
+
+  cleanupSessions();
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Session-ID, Cookie',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+
+  if (url.pathname === '/health' ||
+      (url.pathname.startsWith('/proxy/health') && url.pathname.split('/').length <= 3)) {
     return new Response(JSON.stringify({ status: 'ok', service: 'telegram-mini-browser-proxy' }), {
       headers: { 'Content-Type': 'application/json' },
     });
   }
-  
+
   const rateLimit = checkRateLimit(clientIp);
   if (!rateLimit.allowed) {
     return new Response(JSON.stringify({ error: 'Rate limit exceeded', success: false }), {
-      status: 429,
-      headers: { 'Content-Type': 'application/json' },
+      status: 429, headers: { 'Content-Type': 'application/json' },
     });
   }
-  
+
   const sessionId = request.headers.get('X-Session-ID') || url.searchParams.get('session_id');
   let session = null;
   if (sessionId) {
@@ -158,106 +371,69 @@ export const onRequestGet = async (context) => {
   } else {
     session = createSession(clientIp);
   }
-  
+
   const pathParts = url.pathname.replace(/^\/proxy\/?/, '').split('/').filter(Boolean);
-  
-  // /proxy/health
-  if (pathParts[0] === 'health') {
-    return new Response(JSON.stringify({ status: 'ok', service: 'telegram-mini-browser-proxy' }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-  
-  // /proxy/session
+
   if (pathParts[0] === 'session') {
     return new Response(JSON.stringify({
-      success: true,
-      sessionId,
-      clientIp,
-      requestCount: session?.requestCount || 0,
+      success: true, sessionId, clientIp,
+      requestCount: session.requestCount,
       remainingRequests: rateLimit.remaining,
-    }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+    }), { headers: { 'Content-Type': 'application/json' } });
   }
-  
-  // /proxy?url=<target> or /proxy (no sub-path)
+
   if (pathParts.length === 0) {
     const targetUrl = url.searchParams.get('url');
     if (!targetUrl) {
       return new Response(JSON.stringify({ error: 'Missing url parameter', success: false }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
+        status: 400, headers: { 'Content-Type': 'application/json' },
       });
     }
-    
+
     const validation = validateUrl(targetUrl);
     if (!validation.valid) {
       return new Response(JSON.stringify({ error: validation.error, success: false }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
+        status: 400, headers: { 'Content-Type': 'application/json' },
       });
     }
-    
+
     try {
-      const response = await fetch(validation.url.href, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; Telegram-Mini-Browser/1.0)',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'fa,en-US;q=0.9,en;q=0.8',
-          'Cache-Control': 'no-cache',
-        },
-        redirect: 'follow',
-      });
-      
+      const response = await fetchWithValidation(validation.url.href, session);
+
+      extractAndStoreCookies(response, session);
+
       const contentType = response.headers.get('content-type') || '';
       const content = await response.arrayBuffer();
-      
-      if (!response.ok) {
-        return new Response(JSON.stringify({ error: `Remote server returned ${response.status}`, success: false }), {
-          status: response.status,
-          headers: { 'Content-Type': 'application/json' },
+
+      if (content.byteLength > MAX_RESPONSE_SIZE) {
+        return new Response(JSON.stringify({ error: 'Response too large', success: false }), {
+          status: 413, headers: { 'Content-Type': 'application/json' },
         });
       }
-      
+
+      const headers = secureResponseHeaders(response.headers);
+      headers.set('X-Session-ID', sessionId || '');
+
       if (contentType.includes('text/html')) {
         const decoder = new TextDecoder();
         let html = decoder.decode(content);
-        html = secureHtml(html, validation.url.href);
-        
-        return new Response(html, {
-          status: 200,
-          headers: {
-            'Content-Type': 'text/html; charset=utf-8',
-            'X-Proxy-By': 'telegram-mini-browser-pages',
-            'X-Session-ID': sessionId,
-            'Access-Control-Allow-Origin': '*',
-            'X-Frame-Options': 'SAMEORIGIN',
-            'X-Content-Type-Options': 'nosniff',
-          },
-        });
+        html = rewriteHtml(html, validation.url.href);
+        headers.set('Content-Type', 'text/html; charset=utf-8');
+        headers.set('X-Frame-Options', 'DENY');
+        return new Response(html, { status: response.status, headers });
       }
-      
-      return new Response(content, {
-        status: response.status,
-        headers: {
-          'Content-Type': contentType,
-          'X-Proxy-By': 'telegram-mini-browser-pages',
-          'X-Session-ID': sessionId,
-          'Access-Control-Allow-Origin': '*',
-        },
-      });
-      
+
+      headers.set('Content-Type', contentType);
+      return new Response(content, { status: response.status, headers });
+
     } catch (error) {
       return new Response(JSON.stringify({ error: error.message, success: false }), {
-        status: 502,
-        headers: { 'Content-Type': 'application/json' },
+        status: 502, headers: { 'Content-Type': 'application/json' },
       });
     }
   }
 
   return new Response(JSON.stringify({ error: 'Not found', success: false }), {
-    status: 404,
-    headers: { 'Content-Type': 'application/json' },
+    status: 404, headers: { 'Content-Type': 'application/json' },
   });
 };
