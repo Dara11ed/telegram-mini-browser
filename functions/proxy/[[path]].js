@@ -4,16 +4,26 @@
  *
  * Security:
  * - HTTPS only, SSRF protection (private/loopback/link-local/reserved IP blocking)
- * - DNS rebinding protection (IP resolved re-validated on redirect)
+ * - DNS rebinding protection (IP re-validated on each redirect hop)
  * - Redirect re-validation against SSRF rules
- * - Cookie forwarding and storage per session
+ * - Cookie forwarding and storage per session, scoped per domain
  * - CSP stripping and replacement with restrictive policy
- * - X-Frame-Options removal (we control embedding via sandbox)
+ * - X-Frame-Options: DENY by default; allows embedding only from our own frontend
  * - Response size limit (10MB), fetch timeout (30s)
- * - Rate limiting per client IP (30/min)
+ * - Rate limiting per client IP (KV-backed when available, Map fallback)
  * - Session isolation per X-Session-ID
  * - Ad/tracker domain blocking (domain blocklist, ~40 known ad/tracker domains)
  */
+
+const KV_NAMESPACE_ID = "dcb388bfc1874bd5af746c82bea0d894";
+const RATE_LIMIT_WINDOW = 60 * 1000;
+const RATE_LIMIT_MAX = 30;
+const SESSION_TTL = 30 * 60 * 1000;
+const MAX_RESPONSE_SIZE = 10 * 1024 * 1024;
+const FETCH_TIMEOUT = 30 * 1000;
+const MAX_REDIRECTS = 10;
+const FRONTEND_ORIGIN = "https://dara11ed.github.io";
+const PAGES_ORIGIN = "https://telegram-mini-browser.pages.dev";
 
 const PRIVATE_PREFIXES = [
   '10.', '172.16.', '172.17.', '172.18.', '172.19.', '172.20.',
@@ -27,13 +37,6 @@ const BLOCKED_HOSTS = [
   'localhost', '127.0.0.1', '0.0.0.0', '::1', 'fe80::1',
   '169.254.169.254', 'metadata.google.internal'
 ];
-
-const RATE_LIMIT_WINDOW = 60 * 1000;
-const RATE_LIMIT_MAX = 30;
-const SESSION_TTL = 30 * 60 * 1000;
-const MAX_RESPONSE_SIZE = 10 * 1024 * 1024;
-const FETCH_TIMEOUT = 30 * 1000;
-const MAX_REDIRECTS = 10;
 
 const BLOCKED_DOMAINS = new Set([
   'doubleclick.net', 'googlesyndication.com', 'googleadservices.com',
@@ -52,6 +55,11 @@ const BLOCKED_DOMAINS = new Set([
   'ads.linkedin.com', 'ads.twitter.com', 'analytics.tiktok.com',
   'snapchat.com/trk', 'pinterest.com/pin',
 ]);
+
+let rateLimitKV = null;
+try {
+  rateLimitKV = __ENV__?.TMB_RATE_LIMIT;
+} catch {}
 
 const rateLimitStore = new Map();
 const sessionStore = new Map();
@@ -93,7 +101,6 @@ function validateUrl(urlString) {
     if (url.protocol !== 'https:') {
       return { valid: false, error: 'Only HTTPS URLs are allowed' };
     }
-    // Block URLs with credentials (user:pass@host)
     if (url.username || url.password) {
       return { valid: false, error: 'URL credentials are not allowed' };
     }
@@ -131,8 +138,34 @@ function getClientIp(request) {
   return 'unknown';
 }
 
-function checkRateLimit(clientIp) {
+async function checkRateLimit(clientIp) {
   const now = Date.now();
+  // Try KV first (shared across edge nodes)
+  if (rateLimitKV) {
+    try {
+      const key = `ratelimit:${clientIp}`;
+      const existing = await rateLimitKV.get(key);
+      let record;
+      if (existing) {
+        record = JSON.parse(existing);
+      } else {
+        record = { windowStart: now, count: 0 };
+      }
+      if (now - record.windowStart > RATE_LIMIT_WINDOW) {
+        record = { windowStart: now, count: 0 };
+      }
+      if (record.count >= RATE_LIMIT_MAX) {
+        const ttl = Math.ceil((record.windowStart + RATE_LIMIT_WINDOW - now) / 1000);
+        return { allowed: false, remaining: 0, retryAfter: Math.max(ttl, 1) };
+      }
+      record.count++;
+      await rateLimitKV.put(key, JSON.stringify(record), { expirationTtl: Math.ceil(RATE_LIMIT_WINDOW / 1000) + 60 });
+      return { allowed: true, remaining: RATE_LIMIT_MAX - record.count };
+    } catch {
+      // Fall through to Map
+    }
+  }
+  // Map fallback (per-edge, not shared)
   const record = rateLimitStore.get(clientIp);
   if (!record || now - record.windowStart > RATE_LIMIT_WINDOW) {
     rateLimitStore.set(clientIp, { windowStart: now, count: 1 });
@@ -153,6 +186,7 @@ function createSession(clientIp) {
     lastAccess: Date.now(),
     clientIp,
     requestCount: 0,
+    // cookies: Map<domain, Map<name, cookieString>>
     cookies: new Map(),
   };
   sessionStore.set(sessionId, session);
@@ -183,6 +217,60 @@ function cleanupSessions() {
   }
 }
 
+function getCookieValue(cookieString) {
+  const match = cookieString.match(/^([^=]+)=/);
+  return match ? match[1].trim() : null;
+}
+
+function getCookieDomain(setCookieHeader, targetUrl) {
+  // Look for Domain= attribute in Set-Cookie
+  const domainMatch = setCookieHeader.match(/;\s*Domain=([^;]+)/i);
+  if (domainMatch) {
+    return domainMatch[1].trim().toLowerCase();
+  }
+  // Fall back to target URL hostname
+  try {
+    return new URL(targetUrl).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+function extractAndStoreCookies(response, session, targetUrl) {
+  if (!session || !session.cookies) return;
+  const cookies = response.headers.get('set-cookie');
+  if (!cookies) return;
+  const cookieList = Array.isArray(cookies) ? cookies : cookies.split(/\s*,\s*(?=[^=]+=)/);
+  for (const cookie of cookieList) {
+    const name = getCookieValue(cookie);
+    if (!name) continue;
+    const domain = getCookieDomain(cookie, targetUrl);
+    if (!session.cookies.has(domain)) {
+      session.cookies.set(domain, new Map());
+    }
+    session.cookies.get(domain).set(name, cookie);
+  }
+}
+
+function getCookiesForDomain(session, targetUrl) {
+  if (!session || !session.cookies) return '';
+  try {
+    const targetHostname = new URL(targetUrl).hostname.toLowerCase();
+    let allCookies = [];
+    // Send cookies that match the target domain (exact or parent domain)
+    for (const [domain, cookieMap] of session.cookies.entries()) {
+      if (targetHostname === domain || targetHostname.endsWith('.' + domain)) {
+        for (const [name, cookie] of cookieMap.entries()) {
+          allCookies.push(cookie);
+        }
+      }
+    }
+    return allCookies.join('; ');
+  } catch {
+    return '';
+  }
+}
+
 async function fetchWithValidation(targetUrl, session, attempt = 0) {
   if (attempt > MAX_REDIRECTS) {
     throw new Error('Too many redirects');
@@ -198,8 +286,9 @@ async function fetchWithValidation(targetUrl, session, attempt = 0) {
       'Accept-Language': 'fa,en-US;q=0.9,en;q=0.8',
       'Cache-Control': 'no-cache',
     };
-    if (session && session.cookies && session.cookies.size > 0) {
-      fetchHeaders['Cookie'] = Array.from(session.cookies.values()).join('; ');
+    const cookieString = getCookiesForDomain(session, targetUrl);
+    if (cookieString) {
+      fetchHeaders['Cookie'] = cookieString;
     }
 
     const response = await fetch(targetUrl, {
@@ -233,12 +322,11 @@ async function fetchWithValidation(targetUrl, session, attempt = 0) {
   }
 }
 
-function secureResponseHeaders(headers) {
+function secureResponseHeaders(headers, allowEmbedding = false) {
   const newHeaders = new Headers();
   const dangerous = [
     'content-security-policy',
     'content-security-policy-report-only',
-    'x-frame-options',
     'x-webkit-csp',
   ];
   for (const [key, value] of headers.entries()) {
@@ -246,13 +334,29 @@ function secureResponseHeaders(headers) {
       newHeaders.set(key, value);
     }
   }
+  // Strip original X-Frame-Options from target; we set our own
   newHeaders.set('X-Content-Type-Options', 'nosniff');
   newHeaders.set('X-Proxy-By', 'telegram-mini-browser-pages');
   newHeaders.set('Access-Control-Allow-Origin', '*');
   newHeaders.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   newHeaders.set('Access-Control-Allow-Headers', 'Content-Type, X-Session-ID, Cookie');
-  newHeaders.set('Access-Control-Expose-Headers', 'Set-Cookie');
+  newHeaders.set('Access-Control-Expose-Headers', 'Set-Cookie, X-Session-ID');
+  if (allowEmbedding) {
+    newHeaders.set('X-Frame-Options', 'SAMEORIGIN');
+  } else {
+    newHeaders.set('X-Frame-Options', 'DENY');
+  }
   return newHeaders;
+}
+
+function isRequestFromFrontend(request) {
+  const origin = request.headers.get('origin') || '';
+  const referer = request.headers.get('referer') || '';
+  if (origin === FRONTEND_ORIGIN || origin === PAGES_ORIGIN) return true;
+  if (referer.startsWith(FRONTEND_ORIGIN) || referer.startsWith(PAGES_ORIGIN)) return true;
+  const secFetchDest = request.headers.get('sec-fetch-dest') || '';
+  if (secFetchDest === 'iframe' && (origin === '' || origin === PAGES_ORIGIN)) return true;
+  return false;
 }
 
 function rewriteHtml(html, baseUrl) {
@@ -321,27 +425,12 @@ function rewriteHtml(html, baseUrl) {
   }
 }
 
-function extractAndStoreCookies(response, session) {
-  if (!session || !session.cookies) return;
-  const cookies = response.headers.get('set-cookie');
-  if (!cookies) return;
-  const cookieList = Array.isArray(cookies) ? cookies : cookies.split(/\s*,\s*(?=[^=]+=)/);
-  for (const cookie of cookieList) {
-    const match = cookie.match(/^([^=]+)=/);
-    if (match) {
-      session.cookies.set(match[1].trim(), cookie);
-    }
-  }
-}
-
 export const onRequestGet = async (context) => {
   const { request } = context;
   const url = new URL(request.url);
   const clientIp = getClientIp(request);
 
   cleanupSessions();
-
-
 
   if (url.pathname === '/health' ||
       (url.pathname.startsWith('/proxy/health') && url.pathname.split('/').length <= 3)) {
@@ -350,10 +439,12 @@ export const onRequestGet = async (context) => {
     });
   }
 
-  const rateLimit = checkRateLimit(clientIp);
+  const rateLimit = await checkRateLimit(clientIp);
   if (!rateLimit.allowed) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (rateLimit.retryAfter) headers['Retry-After'] = String(rateLimit.retryAfter);
     return new Response(JSON.stringify({ error: 'Rate limit exceeded', success: false }), {
-      status: 429, headers: { 'Content-Type': 'application/json' },
+      status: 429, headers,
     });
   }
 
@@ -401,7 +492,7 @@ export const onRequestGet = async (context) => {
     try {
       const response = await fetchWithValidation(validation.url.href, session);
 
-      extractAndStoreCookies(response, session);
+      extractAndStoreCookies(response, session, validation.url.href);
 
       const contentType = response.headers.get('content-type') || '';
       const content = await response.arrayBuffer();
@@ -412,7 +503,8 @@ export const onRequestGet = async (context) => {
         });
       }
 
-      const headers = secureResponseHeaders(response.headers);
+      const allowEmbedding = isRequestFromFrontend(request);
+      const headers = secureResponseHeaders(response.headers, allowEmbedding);
       headers.set('X-Session-ID', actualSessionId);
 
       if (contentType.includes('text/html')) {
@@ -420,7 +512,6 @@ export const onRequestGet = async (context) => {
         let html = decoder.decode(content);
         html = rewriteHtml(html, validation.url.href);
         headers.set('Content-Type', 'text/html; charset=utf-8');
-        headers.set('X-Frame-Options', 'DENY');
         return new Response(html, { status: response.status, headers });
       }
 
@@ -456,14 +547,14 @@ export const onRequestPost = async (context) => {
   const url = new URL(request.url);
   const clientIp = getClientIp(request);
 
-
-
   cleanupSessions();
 
-  const rateLimit = checkRateLimit(clientIp);
+  const rateLimit = await checkRateLimit(clientIp);
   if (!rateLimit.allowed) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (rateLimit.retryAfter) headers['Retry-After'] = String(rateLimit.retryAfter);
     return new Response(JSON.stringify({ error: 'Rate limit exceeded', success: false }), {
-      status: 429, headers: { 'Content-Type': 'application/json' },
+      status: 429, headers,
     });
   }
 
@@ -508,8 +599,9 @@ export const onRequestPost = async (context) => {
       'Cache-Control': 'no-cache',
       'Content-Type': contentType,
     };
-    if (session && session.cookies && session.cookies.size > 0) {
-      fetchHeaders['Cookie'] = Array.from(session.cookies.values()).join('; ');
+    const cookieString = getCookiesForDomain(session, validation.url.href);
+    if (cookieString) {
+      fetchHeaders['Cookie'] = cookieString;
     }
 
     const controller = new AbortController();
@@ -536,7 +628,7 @@ export const onRequestPost = async (context) => {
       }
     }
 
-    extractAndStoreCookies(response, session);
+    extractAndStoreCookies(response, session, validation.url.href);
 
     const contentTypeResp = response.headers.get('content-type') || '';
     const content = await response.arrayBuffer();
@@ -547,7 +639,8 @@ export const onRequestPost = async (context) => {
       });
     }
 
-    const headers = secureResponseHeaders(response.headers);
+    const allowEmbedding = isRequestFromFrontend(request);
+    const headers = secureResponseHeaders(response.headers, allowEmbedding);
     headers.set('X-Session-ID', actualSessionId);
     headers.set('Content-Type', contentTypeResp);
     return new Response(content, { status: response.status, headers });

@@ -213,7 +213,7 @@ function createTabView(tabId) {
       </div>
     </div>
     <div class="web-view-container" id="container-${tabId}" style="display:none;">
-      <iframe class="web-view" id="web-view-${tabId}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-pointer-lock allow-presentation allow-modals" referrerpolicy="no-referrer" src="about:blank"></iframe>
+      <iframe class="web-view" id="web-view-${tabId}" sandbox="allow-scripts allow-forms allow-pointer-lock" referrerpolicy="no-referrer" src="about:blank"></iframe>
       <div id="loading-${tabId}" class="loading-overlay">
         <div class="spinner"></div>
         <div class="loading-text">بارگذاری...</div>
@@ -509,71 +509,22 @@ function renderHtmlInTab(tabId, html, baseUrl) {
     const iframe = document.getElementById(`web-view-${tabId}`);
     if (!iframe) return;
 
-    const fixed = fixRelativeUrls(html, baseUrl);
-    const secured = addSecurityMeta(fixed, baseUrl);
+    // Load HTML via iframe.src through proxy for origin isolation.
+    // The proxy URL includes the target URL; iframe gets an opaque origin
+    // (no allow-same-origin) so JS inside cannot access parent's DOM, localStorage, or cookies.
+    const encodedUrl = encodeURIComponent(baseUrl);
+    let src = `${CONFIG.proxyUrl}?url=${encodedUrl}`;
+    if (sessionId) src += `&session_id=${encodeURIComponent(sessionId)}`;
 
-    iframe.srcdoc = secured;
+    iframe.src = src;
   } catch (err) {
     showTabError(tabId, 'خطا در نمایش', err.message);
   }
 }
 
-function fixRelativeUrls(html, baseUrl) {
-  try {
-    const parsedBase = new URL(baseUrl);
-    const temp = document.createElement('div');
-    temp.innerHTML = html;
 
-    temp.querySelectorAll('img[src], script[src], link[href], a[href], [srcset], [data-src], [poster]').forEach(el => {
-      const attr = el.tagName === 'A' ? 'href' : el.tagName === 'LINK' ? 'href' : 'src';
-      const val = el.getAttribute(attr);
-      if (!val) return;
-      try {
-        if (!val.startsWith('http') && !val.startsWith('data:') && !val.startsWith('blob:') && !val.startsWith('javascript:')) {
-          if (val.startsWith('//')) {
-            el.setAttribute(attr, 'https:' + val);
-          } else {
-            el.setAttribute(attr, new URL(val, parsedBase).href);
-          }
-        }
-      } catch {}
-    });
 
-    // Rewrite url() in inline style
-    temp.querySelectorAll('[style]').forEach(el => {
-      const style = el.getAttribute('style');
-      const newStyle = style.replace(/url\(['"]?([^'")]*)['"]?\)/gi, (match, val) => {
-        if (!val || val.startsWith('data:') || val.startsWith('blob:') || val.startsWith('#')) return match;
-        try {
-          let resolved = val;
-          if (val.startsWith('//')) resolved = 'https:' + val;
-          else if (!val.startsWith('http')) resolved = new URL(val, parsedBase).href;
-          return `url(${resolved})`;
-        } catch { return match; }
-      });
-      if (newStyle !== style) el.setAttribute('style', newStyle);
-    });
 
-    return temp.innerHTML;
-  } catch {
-    return html;
-  }
-}
-
-function addSecurityMeta(html, baseUrl) {
-  const domain = baseUrl ? new URL(baseUrl).hostname : '';
-  const baseTag = domain ? `<base href="${baseUrl}">` : '';
-  const meta = `
-    ${baseTag}
-    <meta name="referrer" content="no-referrer">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob: 'unsafe-inline'; script-src 'self' https: 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none';">
-  `;
-  if (html.includes('</head>')) {
-    return html.replace('</head>', meta + '</head>');
-  }
-  return meta + html;
-}
 
 // ==================== Navigation Controls ====================
 

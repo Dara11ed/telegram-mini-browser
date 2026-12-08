@@ -8,3 +8,7 @@ enabled = true
 [[pages]]
 name = "telegram-mini-browser"
 production = true
+
+[[kv_namespaces]]
+binding = "TMB_RATE_LIMIT"
+id = "dcb388bfc1874bd5af746c82bea0d894"
