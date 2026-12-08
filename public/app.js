@@ -4,23 +4,18 @@
  * Shared core for Web + Telegram Mini App
  */
 
-// Configuration
 const CONFIG = {
   proxyUrl: 'https://telegram-mini-browser.pages.dev/proxy',
   sessionId: null,
 };
 
-// State
 let currentUrl = '';
 let history = [];
 let forwardStack = [];
 let bookmarks = [];
-let tabs = [{ id: 1, url: null, title: 'صفحه اصلی' }];
-let activeTabId = 1;
 let theme = 'light';
 let sessionId = null;
 
-// DOM Elements
 const urlInput = document.getElementById('url-input');
 const goBtn = document.getElementById('go-btn');
 const securityIndicator = document.getElementById('security-indicator');
@@ -37,11 +32,9 @@ const backBtn = document.getElementById('back-btn');
 const forwardBtn = document.getElementById('forward-btn');
 const reloadBtn = document.getElementById('reload-btn');
 const bookmarkBtn = document.getElementById('bookmark-btn');
-const tabsBtn = document.getElementById('tabs-btn');
 const themeBtn = document.getElementById('theme-btn');
 const menuBtn = document.getElementById('menu-btn');
 
-// Panels
 const sidePanelOverlay = document.getElementById('side-panel-overlay');
 const sidePanel = document.getElementById('side-panel');
 const closePanel = document.getElementById('close-panel');
@@ -52,7 +45,6 @@ const historyOverlay = document.getElementById('history-overlay');
 const historyPanel = document.getElementById('history-panel');
 const closeHistoryPanel = document.getElementById('close-history-panel');
 
-// Panel items
 const panelNewTab = document.getElementById('panel-new-tab');
 const panelHistory = document.getElementById('panel-history');
 const panelBookmarks = document.getElementById('panel-bookmarks');
@@ -60,18 +52,15 @@ const panelTheme = document.getElementById('panel-theme');
 const panelAbout = document.getElementById('panel-about');
 const themeLabel = document.getElementById('theme-label');
 
-// Lists
 const bookmarkList = document.getElementById('bookmark-list');
 const historyList = document.getElementById('history-list');
 const bookmarkEmpty = document.getElementById('bookmark-empty');
 const historyEmpty = document.getElementById('history-empty');
 const quickLinks = document.getElementById('quick-links');
 
-// Telegram WebApp
 const tg = window.Telegram;
 const webApp = tg && tg.WebApp;
 
-// ==================== Initialization ====================
 function init() {
   if (webApp) {
     webApp.ready();
@@ -102,8 +91,6 @@ function init() {
   updateNavigation();
   updateBookmarkBtn();
   setupEventListeners();
-
-  // Set default URL placeholder hint
   urlInput.focus();
 }
 
@@ -128,11 +115,7 @@ function loadState() {
 function saveState() {
   try {
     localStorage.setItem('tb-state', JSON.stringify({
-      history,
-      forwardStack,
-      bookmarks,
-      theme,
-      sessionId,
+      history, forwardStack, bookmarks, theme, sessionId,
     }));
   } catch (e) {
     console.error('Failed to save state:', e);
@@ -159,7 +142,6 @@ function toggleTheme() {
   applyTheme(theme === 'light' ? 'dark' : 'light');
 }
 
-// ==================== URL Helpers ====================
 function normalizeUrl(input) {
   let u = input.trim();
   if (!u) return null;
@@ -215,7 +197,6 @@ function getFavicon(domain) {
   return `https://www.google.com/s2/favicons?domain=${domain}&sz=32`;
 }
 
-// ==================== Proxy Fetch ====================
 async function fetchViaProxy(url) {
   const encodedUrl = encodeURIComponent(url);
   const fullProxyUrl = `${CONFIG.proxyUrl}?url=${encodedUrl}`;
@@ -242,7 +223,6 @@ async function fetchViaProxy(url) {
   }
 }
 
-// ==================== Navigation ====================
 async function loadUrl(urlString) {
   const normalized = normalizeUrl(urlString);
   if (!normalized) return;
@@ -256,7 +236,6 @@ async function loadUrl(urlString) {
     return;
   }
 
-  // Add current to forward stack when navigating to new URL
   if (currentUrl && currentUrl !== normalized) {
     forwardStack = [];
   }
@@ -265,7 +244,6 @@ async function loadUrl(urlString) {
   urlInput.value = normalized;
   updateSecurityIndicator(hostname);
 
-  // History
   if (!history.includes(normalized)) {
     history.unshift(normalized);
     if (history.length > 100) history.pop();
@@ -286,7 +264,7 @@ async function loadUrl(urlString) {
 function renderHtml(html, baseUrl) {
   try {
     const fixed = fixRelativeUrls(html, baseUrl);
-    const secured = addSecurityMeta(fixed);
+    const secured = addSecurityMeta(fixed, baseUrl);
     webView.srcdoc = secured;
     webView.style.display = 'block';
 
@@ -308,6 +286,7 @@ function renderHtml(html, baseUrl) {
 function fixRelativeUrls(html, baseUrl) {
   try {
     const parsedBase = new URL(baseUrl);
+    const baseHref = parsedBase.origin + parsedBase.pathname.replace(/\/[^/]*$/, '/');
     const temp = document.createElement('div');
     temp.innerHTML = html;
     temp.querySelectorAll('img[src], script[src], link[href], a[href]').forEach(el => {
@@ -326,11 +305,14 @@ function fixRelativeUrls(html, baseUrl) {
   }
 }
 
-function addSecurityMeta(html) {
+function addSecurityMeta(html, baseUrl) {
+  // Proxy already injects CSP; here we add <base> for relative URL resolution
+  // and minimal referrer policy only (avoid duplicate CSP conflicts)
+  const domain = baseUrl ? new URL(baseUrl).hostname : '';
+  const baseTag = domain ? `<base href="${baseUrl}">` : '';
   const meta = `
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self' https: 'unsafe-inline' 'unsafe-eval'; object-src 'none'; base-uri 'self'; frame-ancestors 'self';">
+    ${baseTag}
     <meta name="referrer" content="no-referrer">
-    <meta http-equiv="X-Frame-Options" content="SAMEORIGIN">
     <meta http-equiv="X-Content-Type-Options" content="nosniff">
   `;
   if (html.includes('</head>')) {
@@ -374,7 +356,6 @@ function goHome() {
   updateBookmarkBtn();
 }
 
-// ==================== Bookmarks ====================
 function toggleBookmark() {
   if (!currentUrl) return;
   const idx = bookmarks.indexOf(currentUrl);
@@ -446,7 +427,6 @@ function getTitleFromUrl(url) {
   }
 }
 
-// ==================== History ====================
 function renderHistory() {
   historyList.innerHTML = '';
   if (history.length === 0) {
@@ -475,25 +455,15 @@ function renderHistory() {
   });
 }
 
-function clearHistory() {
-  history = [];
-  forwardStack = [];
-  saveState();
-  renderHistory();
-  updateNavigation();
-}
-
-// ==================== Quick Links ====================
-const DEFAULT_QUICK_LINKS = [
-  { title: 'گوگل', url: 'https://www.google.com', icon: '🔍' },
-  { title: 'ویکی‌پدیا فارسی', url: 'https://fa.wikipedia.org', icon: '📚' },
-  { title: 'بی‌بی‌سی فارسی', url: 'https://www.bbc.com/persian', icon: '📰' },
-  { title: 'گیت‌هاب', url: 'https://github.com', icon: '🐙' },
-];
-
 function renderQuickLinks() {
   quickLinks.innerHTML = '';
-  DEFAULT_QUICK_LINKS.forEach(link => {
+  const links = [
+    { title: 'گوگل', url: 'https://www.google.com', icon: '🔍' },
+    { title: 'ویکی‌پدیا فارسی', url: 'https://fa.wikipedia.org', icon: '📚' },
+    { title: 'بی‌بی‌سی فارسی', url: 'https://www.bbc.com/persian', icon: '📰' },
+    { title: 'گیت‌هاب', url: 'https://github.com', icon: '🐙' },
+  ];
+  links.forEach(link => {
     const div = document.createElement('div');
     div.className = 'quick-link';
     div.innerHTML = `
@@ -505,7 +475,6 @@ function renderQuickLinks() {
   });
 }
 
-// ==================== UI Helpers ====================
 function showLoading(show) {
   if (show) {
     loadingOverlay.classList.add('visible');
@@ -553,7 +522,6 @@ function closePanelEl(panel, overlay) {
   overlay.classList.remove('visible');
 }
 
-// ==================== Event Listeners ====================
 function setupEventListeners() {
   goBtn.addEventListener('click', () => loadUrl(urlInput.value));
   urlInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') loadUrl(urlInput.value); });
@@ -561,7 +529,6 @@ function setupEventListeners() {
   backBtn.addEventListener('click', goBack);
   forwardBtn.addEventListener('click', goForward);
   reloadBtn.addEventListener('click', reload);
-  // homeBtn removed in new design; home handled by clearing
   bookmarkBtn.addEventListener('click', toggleBookmark);
   themeBtn.addEventListener('click', toggleTheme);
   menuBtn.addEventListener('click', () => openPanelEl(sidePanel, sidePanelOverlay));
@@ -590,19 +557,16 @@ function setupEventListeners() {
   });
   panelAbout.addEventListener('click', () => {
     closePanelEl(sidePanel, sidePanelOverlay);
-    showError('درباره برنامه', 'مینی براوزر تلگرام — نسخه ۲.۰\nرایگان، بدون Railway، تنها Cloudflare Pages + GitHub.');
+    showError('درباره برنامه', 'مینی براوزر تلگرام — نسخه ۲.۰\\nرایگان، بدون Railway، تنها Cloudflare Pages + GitHub.');
   });
 
-  // Clicking start screen area loads from input
   urlInput.addEventListener('focus', () => {
     urlInput.select();
   });
 }
 
-// ==================== Start ====================
 init();
 
-// Export for testing
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { isValidUrl, isPrivateIp, fixRelativeUrls, normalizeUrl };
 }
