@@ -109,16 +109,12 @@ function initTelegram() {
     webApp.setBackgroundColor(theme === 'dark' ? '#0f172a' : '#f5f7fa');
     webApp.setStatusBarColor('#ffffff');
 
-    const initData = webApp.initData;
-    if (initData) {
-      try {
-        const params = new URLSearchParams(initData);
-        const user = params.get('user');
-        if (user) {
-          const userData = JSON.parse(decodeURIComponent(user));
-          sessionId = `tg_${userData.id}`;
-        }
-      } catch {}
+    // Telegram initData is read but NOT used to derive a predictable sessionId.
+    // Session IDs are created randomly by the proxy and returned via X-Session-ID header.
+    // This prevents session ID guessing and ensures backend-controlled session isolation.
+    if (webApp.initData) {
+      // initData validation should happen on backend with bot token (not yet implemented).
+      // Frontend only uses Telegram SDK for UI integration, not for session derivation.
     }
   }
 }
@@ -135,7 +131,6 @@ function loadState() {
       theme = state.theme || 'light';
       searchEngine = state.searchEngine || CONFIG.defaultSearchEngine;
       adBlockEnabled = state.adBlockEnabled !== undefined ? state.adBlockEnabled : true;
-      sessionId = state.sessionId || sessionId;
     }
     if (history.length > 100) history = history.slice(-100);
     if (bookmarks.length > 200) bookmarks = bookmarks.slice(-200);
@@ -147,7 +142,7 @@ function loadState() {
 function saveState() {
   try {
     localStorage.setItem('tb-state-v3', JSON.stringify({
-      bookmarks, history, theme, searchEngine, adBlockEnabled, sessionId,
+      bookmarks, history, theme, searchEngine, adBlockEnabled,
     }));
   } catch (e) {
     console.error('Failed to save state:', e);
@@ -218,7 +213,7 @@ function createTabView(tabId) {
       </div>
     </div>
     <div class="web-view-container" id="container-${tabId}" style="display:none;">
-      <iframe class="web-view" id="web-view-${tabId}" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-pointer-lock allow-presentation allow-storage-access-by-user-activation allow-modals" referrerpolicy="no-referrer" src="about:blank"></iframe>
+      <iframe class="web-view" id="web-view-${tabId}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-pointer-lock allow-presentation allow-modals" referrerpolicy="no-referrer" src="about:blank"></iframe>
       <div id="loading-${tabId}" class="loading-overlay">
         <div class="spinner"></div>
         <div class="loading-text">بارگذاری...</div>
@@ -491,7 +486,8 @@ async function fetchViaProxy(url, tabId, signal) {
     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Cache-Control': 'no-cache',
   };
-  if (sessionId) headers['X-Session-ID'] = sessionId;
+  // Session ID is managed by proxy via X-Session-ID response header.
+  // Frontend does not send a client-generated session ID. 
 
   const response = await fetch(fullProxyUrl, { method: 'GET', headers, signal, redirect: 'follow' });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);

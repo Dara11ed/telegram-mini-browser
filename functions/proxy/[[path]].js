@@ -147,14 +147,16 @@ function checkRateLimit(clientIp) {
 
 function createSession(clientIp) {
   const sessionId = crypto.randomUUID();
-  sessionStore.set(sessionId, {
+  const session = {
+    sessionId,
     createdAt: Date.now(),
     lastAccess: Date.now(),
     clientIp,
     requestCount: 0,
     cookies: new Map(),
-  });
-  return sessionId;
+  };
+  sessionStore.set(sessionId, session);
+  return session;
 }
 
 function validateSession(sessionId) {
@@ -168,6 +170,7 @@ function validateSession(sessionId) {
   }
   session.lastAccess = now;
   session.requestCount++;
+  session.sessionId = sessionId;
   return session;
 }
 
@@ -366,18 +369,25 @@ export const onRequestGet = async (context) => {
 
   const sessionId = request.headers.get('X-Session-ID') || url.searchParams.get('session_id');
   let session = null;
+  let actualSessionId = sessionId;
   if (sessionId) {
     session = validateSession(sessionId);
-    if (!session) session = createSession(clientIp);
+    if (!session) {
+      session = createSession(clientIp);
+      actualSessionId = session.sessionId;
+    } else {
+      actualSessionId = session.sessionId;
+    }
   } else {
     session = createSession(clientIp);
+    actualSessionId = session.sessionId;
   }
 
   const pathParts = url.pathname.replace(/^\/proxy\/?/, '').split('/').filter(Boolean);
 
   if (pathParts[0] === 'session') {
     return new Response(JSON.stringify({
-      success: true, sessionId, clientIp,
+      success: true, sessionId: actualSessionId, clientIp,
       requestCount: session.requestCount,
       remainingRequests: rateLimit.remaining,
     }), { headers: { 'Content-Type': 'application/json' } });
@@ -413,7 +423,7 @@ export const onRequestGet = async (context) => {
       }
 
       const headers = secureResponseHeaders(response.headers);
-      headers.set('X-Session-ID', sessionId || '');
+      headers.set('X-Session-ID', actualSessionId);
 
       if (contentType.includes('text/html')) {
         const decoder = new TextDecoder();
@@ -437,4 +447,110 @@ export const onRequestGet = async (context) => {
   return new Response(JSON.stringify({ error: 'Not found', success: false }), {
     status: 404, headers: { 'Content-Type': 'application/json' },
   });
+};
+
+export const onRequestPost = async (context) => {
+  const { request } = context;
+  const url = new URL(request.url);
+  const clientIp = getClientIp(request);
+
+  cleanupSessions();
+
+  const rateLimit = checkRateLimit(clientIp);
+  if (!rateLimit.allowed) {
+    return new Response(JSON.stringify({ error: 'Rate limit exceeded', success: false }), {
+      status: 429, headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const sessionId = request.headers.get('X-Session-ID') || url.searchParams.get('session_id');
+  let session = null;
+  let actualSessionId = sessionId;
+  if (sessionId) {
+    session = validateSession(sessionId);
+    if (!session) {
+      session = createSession(clientIp);
+      actualSessionId = session.sessionId;
+    } else {
+      actualSessionId = session.sessionId;
+    }
+  } else {
+    session = createSession(clientIp);
+    actualSessionId = session.sessionId;
+  }
+
+  const targetUrl = url.searchParams.get('url');
+  if (!targetUrl) {
+    return new Response(JSON.stringify({ error: 'Missing url parameter', success: false }), {
+      status: 400, headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const validation = validateUrl(targetUrl);
+  if (!validation.valid) {
+    return new Response(JSON.stringify({ error: validation.error, success: false }), {
+      status: 400, headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  try {
+    const body = await request.arrayBuffer();
+    const contentType = request.headers.get('content-type') || '';
+
+    const fetchHeaders = {
+      'User-Agent': 'Mozilla/5.0 (compatible; Telegram-Mini-Browser/1.0)',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'fa,en-US;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Content-Type': contentType,
+    };
+    if (session && session.cookies && session.cookies.size > 0) {
+      fetchHeaders['Cookie'] = Array.from(session.cookies.values()).join('; ');
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
+
+    const response = await fetch(validation.url.href, {
+      method: 'POST',
+      headers: fetchHeaders,
+      body: body,
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (location) {
+        const redirectUrl = new URL(location, validation.url.href).href;
+        const redirectValidation = validateUrl(redirectUrl);
+        if (!redirectValidation.valid) {
+          throw new Error('Redirect to blocked destination: ' + redirectValidation.error);
+        }
+      }
+    }
+
+    extractAndStoreCookies(response, session);
+
+    const contentTypeResp = response.headers.get('content-type') || '';
+    const content = await response.arrayBuffer();
+
+    if (content.byteLength > MAX_RESPONSE_SIZE) {
+      return new Response(JSON.stringify({ error: 'Response too large', success: false }), {
+        status: 413, headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const headers = secureResponseHeaders(response.headers);
+    headers.set('X-Session-ID', actualSessionId);
+    headers.set('Content-Type', contentTypeResp);
+    return new Response(content, { status: response.status, headers });
+
+  } catch (error) {
+    return new Response(JSON.stringify({ error: error.message, success: false }), {
+      status: 502, headers: { 'Content-Type': 'application/json' },
+    });
+  }
 };
