@@ -362,7 +362,17 @@ function rewriteHtml(html, baseUrl) {
     html = html.replace(/<meta[^>]*http-equiv=["']content-security-policy["'][^>]*>/gi, '');
     html = html.replace(/<meta[^>]*http-equiv=["']x-frame-options["'][^>]*>/gi, '');
 
-    const parsedBase = new URL(baseUrl);
+    const PAGES_ORIGIN = 'https://telegram-mini-browser.pages.dev';
+
+    const toProxyUrl = (val) => {
+      try {
+        const u = new URL(val);
+        if (isPrivateIp(u.hostname)) return val;
+        return `${PAGES_ORIGIN}/proxy?url=${encodeURIComponent(u.href)}`;
+      } catch {
+        return val;
+      }
+    };
 
     html = html.replace(
       /(src|href|action|data-src|poster|icon)="([^"]*)"/gi,
@@ -380,15 +390,28 @@ function rewriteHtml(html, baseUrl) {
             return match;
           }
         }
-        try {
-          const u = new URL(val);
-          if (isPrivateIp(u.hostname)) return match;
-          return `${attr}="${u.href}"`;
-        } catch {
-          return match;
-        }
+        return `${attr}="${toProxyUrl(val)}"`;
       }
     );
+
+    html = html.replace(/srcset="([^"]*)"/gi, (match, val) => {
+      const parts = val.split(',').map(p => p.trim()).filter(Boolean);
+      const proxied = parts.map(p => {
+        const [urlPart, ...desc] = p.split(/\s+/);
+        if (!urlPart || urlPart.startsWith('data:') || urlPart.startsWith('blob:')) return p;
+        try {
+          let resolved = urlPart;
+          if (urlPart.startsWith('//')) resolved = 'https:' + urlPart;
+          else if (!urlPart.startsWith('http://') && !urlPart.startsWith('https://')) {
+            resolved = new URL(urlPart, baseUrl).href;
+          }
+          return `${toProxyUrl(resolved)} ${desc.join(' ')}`.trim();
+        } catch {
+          return p;
+        }
+      });
+      return `srcset="${proxied.join(', ')}"`;
+    });
 
     html = html.replace(/url\(['"]?([^'")]*)['"]?\)/gi, (match, val) => {
       if (!val || val.startsWith('data:') || val.startsWith('blob:') ||
@@ -397,24 +420,17 @@ function rewriteHtml(html, baseUrl) {
         let resolved = val;
         if (val.startsWith('//')) resolved = 'https:' + val;
         else if (!val.startsWith('http')) resolved = new URL(val, baseUrl).href;
-        const u = new URL(resolved);
-        if (isPrivateIp(u.hostname)) return match;
-        return `url(${resolved})`;
+        return `url(${toProxyUrl(resolved)})`;
       } catch {
         return match;
       }
     });
 
-    const baseTag = `<base href="${baseUrl}">`;
-    const securityMeta = `
-      <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob: 'unsafe-inline'; script-src 'self' https: 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none';">
-      <meta name="referrer" content="no-referrer">
-      <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    `;
+    const securityMeta = `\n      <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob: 'unsafe-inline'; script-src 'self' https: 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none';">\n      <meta name="referrer" content="no-referrer">\n      <meta http-equiv="X-Content-Type-Options" content="nosniff">\n    `;
     if (html.includes('</head>')) {
-      html = html.replace('</head>', baseTag + securityMeta + '</head>');
+      html = html.replace('</head>', securityMeta + '</head>');
     } else {
-      html = baseTag + securityMeta + html;
+      html = securityMeta + html;
     }
 
     return html;
