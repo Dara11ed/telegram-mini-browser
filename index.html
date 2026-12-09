@@ -10,197 +10,195 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
-  <!-- Private Mode Banner (Firefox Private style) -->
-  <div class="private-banner">
-    <span class="private-icon">🎭</span>
-    <span class="private-text">حالت گمنام فعال است — تاریخچه، کوکی و فایل موقت ذخیره نمی‌شوند</span>
-    <button id="private-info-btn" class="private-info">درباره حالت گمنام</button>
-  </div>
-
-  <!-- Top Browser Bar (Chrome + Firefox hybrid) -->
-  <header class="browser-bar">
-    <div class="tab-strip">
-      <div class="tab-list" id="tab-list"></div>
-      <button class="tab new-tab" id="tab-new" title="تب جدید">+</button>
+  <div class="app">
+    <!-- Private Mode Banner -->
+    <div class="private-banner" id="private-banner">
+      <div class="banner-icon">🎭</div>
+      <div class="banner-text">حالت گمنام فعال است — تاریخچه، کوکی و فایل موقت ذخیره نمی‌شوند</div>
+      <button class="banner-btn" id="private-info-btn">درباره حالت گمنام</button>
     </div>
 
-    <div class="omnibox-container">
-      <div class="security-indicator" id="security-indicator" title="اتصال ایمن">🔒</div>
-      <input type="text" id="url-input" placeholder="جست‌وجو یا وارد کردن آدرس سایت..." autocomplete="off" spellcheck="false">
-      <button id="go-btn" class="go-btn" title="برو">➜</button>
-    </div>
-
-    <div class="nav-controls">
-      <button id="back-btn" class="nav-btn disabled" title="بازگشت" disabled>◀</button>
-      <button id="forward-btn" class="nav-btn disabled" title="پیش‌رفت" disabled>▶</button>
-      <button id="reload-btn" class="nav-btn" title="بارگذاری مجدد">↻</button>
-      <button id="stop-btn" class="nav-btn hidden" title="توقف">⏹</button>
-    </div>
-
-    <button id="menu-btn" class="menu-btn" title="منو و تنظیمات">⋮</button>
-  </header>
-
-  <!-- Main Content -->
-  <main class="browser-main">
-    <div id="tab-views" class="tab-views"></div>
-
-    <!-- Global start screen (used when no tab is active) -->
-    <div id="start-screen" class="start-screen">
-      <div class="private-header">
-        <div class="private-icon-big">🎭</div>
-        <h1 class="private-title">حالت گمنام</h1>
-        <p class="private-subtitle">در حالت گمنام، فعالیت جست‌وجو و مرور در دستگاه شما ذخیره نمی‌شود.</p>
+    <!-- Top Browser Bar -->
+    <header class="browser-bar" id="browser-bar">
+      <div class="tab-strip">
+        <div class="tab-list" id="tab-list"></div>
+        <button class="tab new-tab" id="tab-new" title="تب جدید">+</button>
       </div>
 
-      <div class="shortcuts">
-        <h3 class="section-title">برابری سریع</h3>
-        <div id="quick-links" class="shortcut-grid"></div>
+      <div class="omnibox-container">
+        <div class="security-indicator" id="security-indicator" title="اتصال ایمن">🔒</div>
+        <input type="text" id="url-input" placeholder="جست‌وجو یا وارد کردن آدرس سایت..." autocomplete="off" spellcheck="false">
+        <button class="go-btn" id="go-btn" title="برو">➜</button>
       </div>
 
-      <div class="recent-section">
-        <h3 class="section-title">بازدیدهای اخیر</h3>
-        <div id="recent-list" class="recent-list">
-          <div class="empty-recent">بازدیدی ثبت نشده است.</div>
+      <div class="nav-controls">
+        <button class="nav-btn disabled" id="back-btn" title="بازگشت" disabled>◀</button>
+        <button class="nav-btn disabled" id="forward-btn" title="پیش‌رفت" disabled>▶</button>
+        <button class="nav-btn" id="reload-btn" title="بارگذاری مجدد">↻</button>
+        <button class="nav-btn hidden" id="stop-btn" title="توقف">⏹</button>
+      </div>
+
+      <button class="menu-btn" id="menu-btn" title="منو و تنظیمات">⋮</button>
+    </header>
+
+    <!-- Main Content -->
+    <main class="browser-main" id="browser-main">
+      <div class="tab-views" id="tab-views"></div>
+
+      <!-- Start Screen -->
+      <div class="start-screen active" id="start-screen">
+        <div class="private-header">
+          <div class="private-icon-big">🎭</div>
+          <h1 class="private-title">حالت گمنام</h1>
+          <p class="private-subtitle">در حالت گمنام، فعالیت جست‌وجو و مرور در دستگاه شما ذخیره نمی‌شود.</p>
+        </div>
+
+        <div class="shortcuts">
+          <h3 class="section-title">برابری سریع</h3>
+          <div class="shortcut-grid" id="quick-links"></div>
+        </div>
+
+        <div class="recent-section">
+          <h3 class="section-title">بازدیدهای اخیر</h3>
+          <div class="recent-list" id="recent-list">
+            <div class="empty-recent">بازدیدی ثبت نشده است.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Loading Overlay -->
+      <div class="loading-overlay hidden" id="loading-overlay">
+        <div class="spinner"></div>
+        <div class="loading-text">بارگذاری...</div>
+      </div>
+
+      <!-- Error Panel -->
+      <div class="error-panel hidden" id="error-panel">
+        <div class="error-content">
+          <div class="error-icon">⚠</div>
+          <h2 id="error-title">خطا</h2>
+          <p id="error-desc"></p>
+          <div class="error-actions">
+            <button class="btn-primary" id="retry-btn">تلاش مجدد</button>
+            <button class="btn-secondary" id="home-btn">صفحه اصلی</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" id="btn-home" title="صفحه اصلی">🏠</button>
+      <button class="nav-item" id="btn-bookmarks" title="نشان‌ romantic‌ها">★</button>
+      <button class="nav-item" id="btn-history" title="تاریخچه">🕒</button>
+      <button class="nav-item" id="btn-tabs" title="تب‌ها">📑</button>
+      <button class="nav-item" id="btn-menu" title="منو">⋮</button>
+    </nav>
+
+    <!-- Menu Overlay -->
+    <div class="panel-overlay hidden" id="side-panel-overlay"></div>
+
+    <!-- Side / Menu Panel -->
+    <div class="side-panel hidden" id="side-panel">
+      <div class="panel-header">
+        <button class="panel-back" id="close-panel">←</button>
+        <span>منو</span>
+      </div>
+      <div class="menu-section">
+        <div class="menu-item" id="panel-new-tab">
+          <span class="menu-icon">+</span>
+          <span class="menu-label">تب جدید</span>
+        </div>
+        <div class="menu-item" id="panel-new-private-tab">
+          <span class="menu-icon">🎭</span>
+          <span class="menu-label">تب جدید گمنام</span>
+        </div>
+        <div class="menu-separator"></div>
+        <div class="menu-item" id="panel-history">
+          <span class="menu-icon">🕒</span>
+          <span class="menu-label">تاریخچه</span>
+        </div>
+        <div class="menu-item" id="panel-bookmarks">
+          <span class="menu-icon">★</span>
+          <span class="menu-label">نشان‌ romantic‌ها</span>
+        </div>
+        <div class="menu-separator"></div>
+        <div class="menu-item" id="panel-downloads">
+          <span class="menu-icon">⬇</span>
+          <span class="menu-label">دانلودها</span>
+        </div>
+        <div class="menu-item" id="panel-bookmarks-manager">
+          <span class="menu-icon">📑</span>
+          <span class="menu-label">مدیریت نشان‌ romantic‌ها</span>
+        </div>
+        <div class="menu-separator"></div>
+        <div class="menu-item" id="panel-theme">
+          <span class="menu-icon">🌙</span>
+          <span class="menu-label">تغییر تم</span>
+        </div>
+        <div class="menu-item" id="panel-settings">
+          <span class="menu-icon">⚙</span>
+          <span class="menu-label">تنظیمات</span>
+        </div>
+        <div class="menu-item" id="panel-about">
+          <span class="menu-icon">ℹ</span>
+          <span class="menu-label">درباره مرورگر</span>
         </div>
       </div>
     </div>
 
-    <!-- Global loading overlay -->
-    <div id="loading-overlay" class="loading-overlay hidden">
-      <div class="spinner"></div>
-      <div class="loading-text">بارگذاری...</div>
+    <!-- History Panel -->
+    <div class="panel-overlay hidden" id="history-overlay"></div>
+    <div class="side-panel hidden" id="history-panel">
+      <div class="panel-header">
+        <button class="panel-back" id="close-history-panel">←</button>
+        <span>تاریخچه بازدید</span>
+        <button class="panel-action" id="clear-history">پاک‌سازی همه</button>
+      </div>
+      <div id="history-list"></div>
     </div>
 
-    <!-- Global error panel -->
-    <div id="error-panel" class="error-panel hidden">
-      <div class="error-content">
-        <div class="error-icon">⚠</div>
-        <h2 id="error-title">خطا</h2>
-        <p id="error-desc"></p>
-        <div class="error-actions">
-          <button id="retry-btn" class="btn-primary">تلاش مجدد</button>
-          <button id="home-btn" class="btn-secondary">صفحه اصلی</button>
+    <!-- Bookmarks Panel -->
+    <div class="panel-overlay hidden" id="bookmark-overlay"></div>
+    <div class="side-panel hidden" id="bookmark-panel">
+      <div class="panel-header">
+        <button class="panel-back" id="close-bookmark-panel">←</button>
+        <span>نشان‌ romantic‌ها</span>
+        <button class="panel-action" id="add-bookmark">افزودن</button>
+      </div>
+      <div id="bookmark-list"></div>
+    </div>
+
+    <!-- Settings Panel -->
+    <div class="panel-overlay hidden" id="settings-overlay"></div>
+    <div class="side-panel hidden" id="settings-panel">
+      <div class="panel-header">
+        <button class="panel-back" id="close-settings-panel">←</button>
+        <span>تنظیمات</span>
+      </div>
+      <div class="settings-list">
+        <div class="setting-item">
+          <span class="setting-label">موتور جست‌وجو پیش‌فرض</span>
+          <select id="search-engine-select">
+            <option value="duckduckgo">DuckDuckGo</option>
+            <option value="bing">بینگ</option>
+            <option value="google">گوگل</option>
+          </select>
         </div>
-      </div>
-    </div>
-  </main>
-
-  <!-- Bottom Navigation -->
-  <nav class="bottom-nav">
-    <button class="nav-item" id="btn-home" title="صفحه اصلی">🏠</button>
-    <button class="nav-item" id="btn-bookmarks" title="نشان‌ شهری‌ها">★</button>
-    <button class="nav-item" id="btn-history" title="تاریخچه">🕒</button>
-    <button class="nav-item" id="btn-tabs" title="تب‌ها">📑</button>
-    <button class="nav-item" id="btn-menu" title="منو">⋮</button>
-  </nav>
-
-  <!-- Menu Overlay -->
-  <div id="side-panel-overlay" class="panel-overlay hidden"></div>
-
-  <!-- Side / Menu Panel (Chrome style dropdown) -->
-  <div id="side-panel" class="side-panel hidden">
-    <div class="panel-header">
-      <button id="close-panel" class="panel-back">←</button>
-      <span>منو</span>
-    </div>
-    <div class="menu-section">
-      <div class="menu-item" id="panel-new-tab">
-        <span class="menu-icon">+</span>
-        <span class="menu-label">تب جدید</span>
-      </div>
-      <div class="menu-item" id="panel-new-private-tab">
-        <span class="menu-icon">🎭</span>
-        <span class="menu-label">تب جدید گمنام</span>
-      </div>
-      <div class="menu-separator"></div>
-      <div class="menu-item" id="panel-history">
-        <span class="menu-icon">🕒</span>
-        <span class="menu-label">تاریخچه</span>
-      </div>
-      <div class="menu-item" id="panel-bookmarks">
-        <span class="menu-icon">★</span>
-        <span class="menu-label">نشان‌ شهری‌ها</span>
-      </div>
-      <div class="menu-separator"></div>
-      <div class="menu-item" id="panel-downloads">
-        <span class="menu-icon">⬇</span>
-        <span class="menu-label">دانلودها</span>
-      </div>
-      <div class="menu-item" id="panel-bookmarks-manager">
-        <span class="menu-icon">📑</span>
-        <span class="menu-label">مدیریت نشان‌ شهری‌ها</span>
-      </div>
-      <div class="menu-separator"></div>
-      <div class="menu-item" id="panel-theme">
-        <span class="menu-icon">🌙</span>
-        <span class="menu-label">تغییر تم</span>
-      </div>
-      <div class="menu-item" id="panel-settings">
-        <span class="menu-icon">⚙</span>
-        <span class="menu-label">تنظیمات</span>
-      </div>
-      <div class="menu-item" id="panel-about">
-        <span class="menu-icon">ℹ</span>
-        <span class="menu-label">درباره مرورگر</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- History Panel -->
-  <div id="history-overlay" class="panel-overlay hidden"></div>
-  <div id="history-panel" class="side-panel hidden">
-    <div class="panel-header">
-      <button id="close-history-panel" class="panel-back">←</button>
-      <span>تاریخچه بازدید</span>
-      <button id="clear-history" class="panel-action">پاک‌سازی همه</button>
-    </div>
-    <div id="history-list"></div>
-  </div>
-
-  <!-- Bookmarks Panel -->
-  <div id="bookmark-overlay" class="panel-overlay hidden"></div>
-  <div id="bookmark-panel" class="side-panel hidden">
-    <div class="panel-header">
-      <button id="close-bookmark-panel" class="panel-back">←</button>
-      <span>نشان‌ شهری‌ها</span>
-      <button id="add-bookmark" class="panel-action">افزودن</button>
-    </div>
-    <div id="bookmark-list"></div>
-  </div>
-
-  <!-- Settings Panel -->
-  <div id="settings-overlay" class="panel-overlay hidden"></div>
-  <div id="settings-panel" class="side-panel hidden">
-    <div class="panel-header">
-      <button id="close-settings-panel" class="panel-back">←</button>
-      <span>تنظیمات</span>
-    </div>
-    <div class="settings-list">
-      <div class="setting-item">
-        <span class="setting-label">موتور جست‌وجو پیش‌فرض</span>
-        <select id="search-engine-select">
-          <option value="duckduckgo">DuckDuckGo</option>
-          <option value="bing">بینگ</option>
-          <option value="google">گوگل</option>
-        </select>
-      </div>
-      <div class="setting-item">
-        <label class="toggle-row">
+        <div class="setting-item toggle-row">
           <span class="setting-label">مسدودسازی تبلیغات و ردیاب‌ها</span>
           <input type="checkbox" id="adblock-toggle" checked>
           <span class="toggle-switch"></span>
-        </label>
-      </div>
-      <div class="setting-item">
-        <label class="toggle-row">
+        </div>
+        <div class="setting-item toggle-row">
           <span class="setting-label">وضعیت تار / روشن</span>
           <input type="checkbox" id="theme-toggle">
           <span class="toggle-switch"></span>
-        </label>
-      </div>
-      <div class="setting-item">
-        <span class="setting-label">حالت گمنام</span>
-        <span class="setting-value">فعال (ثابت)</span>
+        </div>
+        <div class="setting-item">
+          <span class="setting-label">حالت گمنام</span>
+          <span class="setting-value">فعال (ثابت)</span>
+        </div>
       </div>
     </div>
   </div>
@@ -208,171 +206,192 @@
   <script src="app.js"></script>
 
   <style>
-    /* ===== Firefox Private + Chrome Hybrid Design ===== */
+    /* ===== Modern Dribbble-Inspired Browser UI (RTL) ===== */
     :root {
-      --private-purple: #711f65;
-      --private-purple-dark: #5a1550;
-      --private-bg: #2d1b3e;
-      --chrome-gray: #f1f1f1;
-      --chrome-border: #dadce0;
-      --chrome-hover: #f8f9fa;
-      --text-primary: #202124;
-      --text-secondary: #5f6368;
-      --accent: #1a73e8;
-      --danger: #d93025;
-      --border-radius: 8px;
+      --private-purple: #7c3aed;
+      --private-purple-dark: #6d28d9;
+      --private-bg: linear-gradient(135deg, #6b21a8 0%, #4c1d95 100%);
+      --chrome-gray: #f8fafc;
+      --chrome-border: #e2e8f0;
+      --chrome-hover: #f1f5f9;
+      --text-primary: #0f172a;
+      --text-secondary: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --border-radius: 16px;
+      --shadow: 0 4px 20px rgba(0,0,0,0.08);
+      --shadow-lg: 0 10px 40px rgba(0,0,0,0.12);
+      --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     [data-theme="dark"] {
-      --chrome-gray: #202124;
-      --chrome-border: #5f6368;
-      --chrome-hover: #2d2e32;
-      --text-primary: #e8eaed;
-      --text-secondary: #9aa0a6;
-      --private-bg: #1a0f23;
+      --chrome-gray: #0f172a;
+      --chrome-border: #334155;
+      --chrome-hover: #1e293b;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --private-bg: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);
     }
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { height: 100%; font-family: Vazirmatn, Segoe UI, Tahoma, sans-serif; background: var(--chrome-gray); color: var(--text-primary); overflow: hidden; }
+    html, body { height: 100%; font-family: 'Vazirmatn', 'Segoe UI', Tahoma, sans-serif; background: var(--chrome-gray); color: var(--text-primary); overflow: hidden; }
+
+    body::-webkit-scrollbar { width: 6px; }
+    body::-webkit-scrollbar-track { background: transparent; }
+    body::-webkit-scrollbar-thumb { background: var(--chrome-border); border-radius: 3px; }
+
+    .app { height: 100%; display: flex; flex-direction: column; }
 
     /* Private Banner */
     .private-banner {
       background: var(--private-bg);
       color: #fff;
-      padding: 6px 12px;
-      font-size: 12px;
+      padding: 10px 16px;
+      font-size: 13px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       border-bottom: 1px solid rgba(255,255,255,0.1);
       flex-shrink: 0;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
     }
-    .private-icon { font-size: 14px; }
-    .private-text { flex: 1; opacity: 0.9; }
-    .private-info {
-      background: rgba(255,255,255,0.1);
+    .banner-icon { font-size: 16px; }
+    .banner-text { flex: 1; opacity: 0.95; font-weight: 500; }
+    .banner-btn {
+      background: rgba(255,255,255,0.15);
       border: 1px solid rgba(255,255,255,0.2);
       color: #fff;
-      padding: 2px 8px;
-      border-radius: 4px;
-      font-size: 11px;
+      padding: 4px 12px;
+      border-radius: 8px;
+      font-size: 12px;
       cursor: pointer;
+      transition: all var(--transition);
     }
-    .private-info:hover { background: rgba(255,255,255,0.2); }
+    .banner-btn:hover { background: rgba(255,255,255,0.25); }
 
     /* Browser Bar */
     .browser-bar {
       background: #ffffff;
       border-bottom: 1px solid var(--chrome-border);
-      padding: 8px 12px;
+      padding: 10px 16px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 12px;
       z-index: 100;
       flex-shrink: 0;
+      box-shadow: var(--shadow);
     }
 
     /* Tab Strip */
-    .tab-strip { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; }
-    .tab-list { display: flex; gap: 2px; padding: 2px 0; overflow-x: auto; }
+    .tab-strip { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; overflow-x: auto; }
+    .tab-list { display: flex; gap: 6px; padding: 2px 0; overflow-x: auto; }
     .tab {
-      background: #f8f9fa;
+      background: #f8fafc;
       border: 1px solid var(--chrome-border);
       border-bottom-color: #ffffff;
-      border-radius: 6px 6px 0 0;
-      padding: 4px 10px;
+      border-radius: 10px 10px 0 0;
+      padding: 6px 14px;
       font-size: 13px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 180px;
+      max-width: 200px;
       cursor: pointer;
       display: flex;
       align-items: center;
       gap: 6px;
       color: var(--text-secondary);
+      transition: all var(--transition);
     }
     .tab.active {
       background: #ffffff;
       border-color: var(--chrome-border);
       border-bottom-color: #ffffff;
       color: var(--text-primary);
-      font-weight: 500;
-      box-shadow: 0 -2px 4px rgba(0,0,0,0.05);
+      font-weight: 600;
+      box-shadow: 0 -2px 8px rgba(0,0,0,0.04);
     }
-    .tab:hover { background: #f1f3f4; }
+    .tab:hover { background: #f1f5f9; }
     .tab .close-tab {
       background: none;
       border: none;
       color: var(--text-secondary);
       cursor: pointer;
-      font-size: 16px;
+      font-size: 14px;
       line-height: 1;
       padding: 0 2px;
       opacity: 0.6;
     }
     .tab .close-tab:hover { opacity: 1; color: var(--danger); }
     .tab.new-tab {
-      background: var(--private-bg);
+      background: linear-gradient(135deg, var(--private-purple), var(--private-purple-dark));
       color: #fff;
-      border-radius: 20px;
-      padding: 4px 14px;
+      border-radius: 10px;
+      padding: 6px 16px;
       min-width: auto;
       border: none;
-      font-weight: 600;
+      font-weight: 700;
+      box-shadow: 0 3px 10px rgba(124, 58, 237, 0.3);
     }
+    .tab.new-tab:hover { filter: brightness(1.1); }
 
     /* Omnibox */
     .omnibox-container {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       flex: 1;
-      max-width: 600px;
+      max-width: 700px;
     }
-    .security-indicator { font-size: 14px; padding: 0 4px; color: var(--text-secondary); }
+    .security-indicator { font-size: 14px; padding: 0 6px; color: var(--text-secondary); }
     #url-input {
       flex: 1;
-      background: #ffffff;
+      background: #f8fafc;
       border: 1px solid var(--chrome-border);
-      border-radius: 20px;
-      padding: 8px 16px;
+      border-radius: 12px;
+      padding: 10px 16px;
       color: var(--text-primary);
       font-size: 14px;
       outline: none;
-      height: 36px;
+      height: 40px;
+      transition: all var(--transition);
     }
-    #url-input:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    #url-input:focus { background: #ffffff; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
     #url-input::placeholder { color: var(--text-secondary); }
     .go-btn {
-      background: var(--accent);
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
       color: white;
       border: none;
-      border-radius: 20px;
-      width: 34px;
-      height: 36px;
+      border-radius: 12px;
+      width: 40px;
+      height: 40px;
       cursor: pointer;
       font-size: 16px;
-      margin-left: -8px;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+      transition: all var(--transition);
     }
-    .go-btn:hover { background: #1557b0; }
+    .go-btn:hover { transform: translateY(-1px); box-shadow: 0 5px 15px rgba(37, 99, 235, 0.35); }
+    .go-btn:active { transform: translateY(0); }
 
     /* Nav Controls */
-    .nav-controls { display: flex; gap: 4px; }
+    .nav-controls { display: flex; gap: 8px; }
     .nav-btn {
-      background: #f1f3f4;
+      background: #f8fafc;
       border: 1px solid var(--chrome-border);
-      border-radius: 6px;
-      width: 36px;
-      height: 36px;
+      border-radius: 10px;
+      width: 40px;
+      height: 40px;
       color: var(--text-secondary);
       cursor: pointer;
       font-size: 16px;
       display: flex;
       align-items: center;
       justify-content: center;
+      transition: all var(--transition);
     }
-    .nav-btn:not(.disabled):hover { background: #e8eaed; color: var(--text-primary); }
+    .nav-btn:not(.disabled):hover { background: #f1f5f9; color: var(--text-primary); border-color: var(--chrome-border); }
     .nav-btn.disabled { opacity: 0.4; cursor: not-allowed; }
     .nav-btn.hidden { display: none; }
 
@@ -383,13 +402,15 @@
       font-size: 20px;
       color: var(--text-secondary);
       cursor: pointer;
-      width: 36px;
-      height: 36px;
+      width: 40px;
+      height: 40px;
       display: flex;
       align-items: center;
       justify-content: center;
+      border-radius: 10px;
+      transition: all var(--transition);
     }
-    .menu-btn:hover { background: #f1f3f4; border-radius: 6px; }
+    .menu-btn:hover { background: #f8fafc; color: var(--text-primary); }
 
     /* Main Content */
     .browser-main { flex: 1; overflow: hidden; position: relative; background: var(--chrome-gray); }
@@ -397,124 +418,127 @@
     .tab-view { height: 100%; display: none; flex-direction: column; background: var(--chrome-gray); }
     .tab-view.active { display: flex; }
 
-    .web-view-container { flex: 1; position: relative; overflow: hidden; background: #ffffff; }
+    .web-view-container { flex: 1; position: relative; overflow: hidden; background: #ffffff; border-radius: 0 0 16px 16px; }
     .web-view { width: 100%; height: 100%; border: none; }
 
-    /* Start Screen (Firefox Private style) */
+    /* Start Screen */
     .start-screen {
       height: 100%;
       display: none;
       flex-direction: column;
       background: var(--chrome-gray);
-      padding: 24px;
+      padding: 32px;
     }
     .start-screen.active { display: flex; }
 
     .private-header {
       text-align: center;
-      margin-bottom: 40px;
+      margin-bottom: 48px;
       animation: fadeIn 0.4s ease;
     }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    .private-icon-big { font-size: 48px; margin-bottom: 12px; display: block; }
-    .private-title { font-size: 24px; font-weight: 600; margin-bottom: 8px; color: var(--text-primary); }
-    .private-subtitle { color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+    .private-icon-big { font-size: 56px; margin-bottom: 16px; display: block; }
+    .private-title { font-size: 28px; font-weight: 700; margin-bottom: 12px; color: var(--text-primary); }
+    .private-subtitle { color: var(--text-secondary); font-size: 16px; line-height: 1.6; }
 
-    .shortcuts { margin-bottom: 32px; }
+    .shortcuts { margin-bottom: 40px; }
     .section-title {
       font-size: 14px;
-      font-weight: 600;
+      font-weight: 700;
       color: var(--text-secondary);
-      margin-bottom: 12px;
+      margin-bottom: 16px;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
     }
     .shortcut-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 16px;
     }
     .quick-link {
       background: #ffffff;
       border: 1px solid var(--chrome-border);
-      border-radius: 10px;
-      padding: 16px 12px;
+      border-radius: 16px;
+      padding: 20px 16px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 8px;
+      gap: 12px;
       cursor: pointer;
-      transition: transform 0.1s, box-shadow 0.1s;
+      transition: all var(--transition);
     }
-    .quick-link:active { transform: scale(0.96); }
-    .quick-link:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.08); border-color: #ccc; }
+    .quick-link:active { transform: scale(0.95); }
+    .quick-link:hover { box-shadow: 0 8px 24px rgba(0,0,0,0.08); border-color: var(--accent); transform: translateY(-2px); }
     .quick-link .item-favicon {
-      width: 40px; height: 40px;
-      background: #f1f3f4;
-      border-radius: 10px;
+      width: 48px; height: 48px;
+      background: #f8fafc;
+      border-radius: 12px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 20px;
+      font-size: 24px;
     }
-    .quick-link .item-favicon img { width: 100%; height: 100%; border-radius: 10px; object-fit: cover; }
+    .quick-link .item-favicon img { width: 100%; height: 100%; border-radius: 12px; object-fit: cover; }
     .quick-link .ql-text {
-      font-size: 13px;
-      font-weight: 500;
+      font-size: 14px;
+      font-weight: 600;
       color: var(--text-primary);
       text-align: center;
-      line-height: 1.3;
+      line-height: 1.4;
     }
 
     .recent-section { flex: 1; overflow-y: auto; }
-    .recent-list { display: flex; flex-direction: column; gap: 8px; }
+    .recent-list { display: flex; flex-direction: column; gap: 12px; }
     .recent-item {
       background: #ffffff;
       border: 1px solid var(--chrome-border);
-      border-radius: 10px;
-      padding: 12px 16px;
+      border-radius: 14px;
+      padding: 14px 18px;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
       cursor: pointer;
-      transition: background 0.1s;
+      transition: all var(--transition);
     }
-    .recent-item:hover { background: #f8f9fa; }
+    .recent-item:hover { background: #f8fafc; border-color: var(--accent); transform: translateX(4px); }
     .recent-favicon {
-      width: 32px; height: 32px;
-      border-radius: 6px;
-      background: #f1f3f4;
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      background: #f1f5f9;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 16px;
+      font-size: 18px;
       flex-shrink: 0;
     }
-    .recent-favicon img { width: 100%; height: 100%; border-radius: 6px; object-fit: cover; }
+    .recent-favicon img { width: 100%; height: 100%; border-radius: 10px; object-fit: cover; }
     .recent-info { flex: 1; min-width: 0; }
-    .recent-title { font-size: 13px; font-weight: 500; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .recent-url { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .empty-recent { color: var(--text-secondary); font-size: 13px; text-align: center; padding: 20px; }
+    .recent-title { font-size: 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .recent-url { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .empty-recent { color: var(--text-secondary); font-size: 14px; text-align: center; padding: 30px; }
 
     /* Loading */
     .loading-overlay {
       position: absolute; inset: 0;
-      background: rgba(255,255,255,0.9);
+      background: rgba(255,255,255,0.92);
       display: none;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 12px;
+      gap: 14px;
       z-index: 50;
+      backdrop-filter: blur(2px);
     }
     .loading-overlay.visible { display: flex; }
     .spinner {
-      width: 32px; height: 32px;
-      border: 3px solid #eaeaea;
+      width: 40px; height: 40px;
+      border: 3px solid #e2e8f0;
       border-top-color: var(--private-purple);
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
-    .loading-text { color: var(--text-secondary); font-size: 14px; }
+    .loading-text { color: var(--text-secondary); font-size: 15px; font-weight: 500; }
 
     /* Error Panel */
     .error-panel {
@@ -524,203 +548,206 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 20px;
-      padding: 32px;
+      gap: 24px;
+      padding: 40px;
       z-index: 50;
       text-align: center;
     }
     .error-panel.hidden { display: none; }
     .error-panel:not(.hidden) { display: flex; }
     .error-panel.visible { display: flex; }
-    .error-icon { font-size: 40px; }
-    .error-panel h2 { font-size: 20px; color: var(--text-primary); }
-    .error-panel p { color: var(--text-secondary); font-size: 14px; margin-bottom: 16px; }
+    .error-icon { font-size: 48px; }
+    .error-panel h2 { font-size: 22px; color: var(--text-primary); }
+    .error-panel p { color: var(--text-secondary); font-size: 15px; margin-bottom: 8px; line-height: 1.6; }
     .error-actions { display: flex; gap: 12px; }
     .btn-primary {
-      background: var(--accent);
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
       color: white;
       border: none;
-      border-radius: 6px;
-      padding: 10px 24px;
+      border-radius: 10px;
+      padding: 12px 28px;
       font-size: 14px;
       cursor: pointer;
-      font-weight: 500;
+      font-weight: 600;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.2);
+      transition: all var(--transition);
     }
-    .btn-primary:hover { background: #1557b0; }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 5px 15px rgba(37, 99, 235, 0.3); }
     .btn-secondary {
-      background: transparent;
+      background: #f8fafc;
       color: var(--text-primary);
       border: 1px solid var(--chrome-border);
-      border-radius: 6px;
-      padding: 10px 24px;
+      border-radius: 10px;
+      padding: 12px 28px;
       font-size: 14px;
       cursor: pointer;
-      font-weight: 500;
+      font-weight: 600;
+      transition: all var(--transition);
     }
-    .btn-secondary:hover { background: #f8f9fa; }
+    .btn-secondary:hover { background: #f1f5f9; }
 
     /* Bottom Nav */
     nav.bottom-nav {
       background: #ffffff;
       border-top: 1px solid var(--chrome-border);
-      padding: 6px 12px;
+      padding: 10px 16px;
       display: flex;
       justify-content: space-around;
       z-index: 100;
       flex-shrink: 0;
+      box-shadow: 0 -2px 10px rgba(0,0,0,0.04);
     }
     .nav-item {
       background: none;
       border: none;
-      font-size: 22px;
+      font-size: 24px;
       color: var(--text-secondary);
       cursor: pointer;
-      padding: 6px;
+      padding: 8px;
+      border-radius: 12px;
+      transition: all var(--transition);
     }
-    .nav-item.active { color: var(--accent); }
+    .nav-item.active { color: var(--accent); background: rgba(37, 99, 235, 0.08); }
+    .nav-item:hover:not(.active) { background: #f8fafc; color: var(--text-primary); }
 
     /* Overlays */
     .panel-overlay {
       position: fixed; inset: 0;
-      background: rgba(0,0,0,0.4);
+      background: rgba(0,0,0,0.35);
       display: none;
       z-index: 200;
+      backdrop-filter: blur(4px);
     }
     .panel-overlay.hidden { display: none; }
     .panel-overlay.visible { display: block; }
 
-    /* Menu Panel (Chrome style) */
-    .side-panel {
-      position: fixed;
-      top: 45px; right: 12px;
-      width: 260px;
-      background: #ffffff;
-      border: 1px solid var(--chrome-border);
-      border-radius: 8px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-      display: none;
-      flex-direction: column;
-      z-index: 250;
-      overflow: hidden;
-    }
-    .side-panel.hidden { display: none; }
-    .side-panel.open { display: flex; }
-
-    .menu-section { padding: 8px 0; }
-    .menu-item {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 10px 16px;
-      font-size: 14px;
-      color: var(--text-primary);
-      cursor: pointer;
-    }
-    .menu-item:hover { background: #f8f9fa; }
-    .menu-icon { width: 24px; text-align: center; font-size: 16px; }
-    .menu-label { flex: 1; }
-    .menu-separator {
-      height: 1px;
-      background: #e8eaed;
-      margin: 6px 0;
-    }
-
-    /* Side Panels (History, Bookmarks, Settings) */
+    /* Menu Panel */
     .side-panel {
       position: fixed;
       top: 0; right: 0;
       bottom: 0;
-      width: 70vw;
-      max-width: 400px;
+      width: 85vw;
+      max-width: 420px;
       background: #ffffff;
       border-left: 1px solid var(--chrome-border);
       display: none;
       flex-direction: column;
       z-index: 250;
-      box-shadow: -4px 0 12px rgba(0,0,0,0.1);
+      box-shadow: -4px 0 24px rgba(0,0,0,0.12);
+      animation: slideIn 0.3s ease;
     }
+    @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+    .side-panel.hidden { display: none; }
     .side-panel:not(.hidden) { display: flex; }
     .side-panel.open { display: flex; }
 
     .panel-header {
-      background: #f8f9fa;
-      padding: 12px 16px;
+      background: #f8fafc;
+      padding: 16px 20px;
       border-bottom: 1px solid var(--chrome-border);
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
-    .panel-header span { font-weight: 600; font-size: 15px; }
+    .panel-header span { font-weight: 700; font-size: 16px; color: var(--text-primary); }
     .panel-back {
       background: none;
       border: none;
       font-size: 18px;
       color: var(--accent);
       cursor: pointer;
-      padding: 4px;
+      padding: 6px;
+      border-radius: 8px;
+      transition: background var(--transition);
     }
+    .panel-back:hover { background: #e2e8f0; }
     .panel-action {
       background: none;
       border: none;
       font-size: 13px;
       color: var(--danger);
       cursor: pointer;
-      padding: 4px 8px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      transition: background var(--transition);
+    }
+    .panel-action:hover { background: #fef2f2; }
+
+    .menu-section { padding: 12px 0; }
+    .menu-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 20px;
+      font-size: 15px;
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+    .menu-item:hover { background: #f8fafc; }
+    .menu-icon { width: 26px; text-align: center; font-size: 18px; }
+    .menu-label { flex: 1; }
+    .menu-separator {
+      height: 1px;
+      background: #e2e8f0;
+      margin: 8px 0;
     }
 
-    .settings-list { display: flex; flex-direction: column; padding: 16px; gap: 16px; overflow-y: auto; }
+    .settings-list { display: flex; flex-direction: column; padding: 20px; gap: 18px; overflow-y: auto; }
     .setting-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .setting-label { font-size: 14px; color: var(--text-primary); flex: 1; min-width: 0; }
     .setting-value { font-size: 13px; color: var(--text-secondary); }
-    select { padding: 6px 10px; border: 1px solid var(--chrome-border); border-radius: 6px; background: #ffffff; color: var(--text-primary); font-size: 13px; }
+    select { padding: 8px 12px; border: 1px solid var(--chrome-border); border-radius: 10px; background: #ffffff; color: var(--text-primary); font-size: 13px; cursor: pointer; }
 
-    .toggle-row { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+    .toggle-row { display: flex; align-items: center; gap: 12px; cursor: pointer; }
     .toggle-switch {
-      width: 44px; height: 24px;
+      width: 48px; height: 26px;
       background: var(--chrome-border);
-      border-radius: 12px;
+      border-radius: 13px;
       position: relative;
       cursor: pointer;
+      transition: background var(--transition);
     }
     .toggle-switch::after {
       content: ''; position: absolute;
       top: 2px; left: 2px;
-      width: 20px; height: 20px;
+      width: 22px; height: 22px;
       background: white;
       border-radius: 50%;
-      transition: transform 0.2s;
+      transition: transform var(--transition);
     }
     .toggle-row input { display: none; }
     .toggle-row input:checked + .toggle-switch { background: var(--accent); }
-    .toggle-row input:checked + .toggle-switch::after { transform: translateX(20px); }
+    .toggle-row input:checked + .toggle-switch::after { transform: translateX(22px); }
 
     /* Bookmark/History items */
     .item {
       background: #ffffff;
       border: 1px solid var(--chrome-border);
-      border-radius: 8px;
-      padding: 12px 16px;
+      border-radius: 12px;
+      padding: 14px 18px;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
       cursor: pointer;
       margin-bottom: 8px;
+      transition: all var(--transition);
     }
-    .item:hover { background: #f8f9fa; }
+    .item:hover { background: #f8fafc; }
     .item-favicon {
-      width: 32px; height: 32px;
-      border-radius: 6px;
-      background: #f1f3f4;
+      width: 36px; height: 36px;
+      border-radius: 9px;
+      background: #f1f5f9;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 16px;
       flex-shrink: 0;
     }
-    .item-favicon img { width: 100%; height: 100%; border-radius: 6px; object-fit: cover; }
+    .item-favicon img { width: 100%; height: 100%; border-radius: 9px; object-fit: cover; }
     .item-info { flex: 1; min-width: 0; }
-    .item-title { font-size: 13px; font-weight: 500; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .item-url { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-title { font-size: 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-url { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .item-remove {
       background: none;
       border: none;
@@ -729,14 +756,21 @@
       font-size: 16px;
       padding: 4px;
     }
-    .item-remove:hover { color: #b00020; }
-    .empty-state { color: var(--text-secondary); text-align: center; padding: 20px; font-size: 13px; }
+    .item-remove:hover { color: #b91c1c; }
+    .empty-state { color: var(--text-secondary); text-align: center; padding: 30px; font-size: 14px; }
 
     /* Responsive */
     @media (max-width: 640px) {
       .tab-strip { flex: 0; }
       .omnibox-container { max-width: 100%; }
     }
+
+    /* Animation for entering pages */
+    @keyframes pageFadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .tab-view.active { animation: pageFadeIn 0.3s ease; }
   </style>
 </body>
 </html>
