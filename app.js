@@ -8,7 +8,7 @@ const CONFIG = {
   proxyUrl: 'https://telegram-mini-browser.pages.dev/proxy',
   searchEngines: {
     google: { name: 'گوگل', url: 'https://www.google.com/search?q=%s' },
-    duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=%s' },
+    duckduckgo: { name: 'DuckDuckGo', url: 'https://lite.duckduckgo.com/lite/?q=%s' },
     bing: { name: 'بینگ', url: 'https://www.bing.com/search?q=%s' },
   },
   defaultSearchEngine: 'duckduckgo',
